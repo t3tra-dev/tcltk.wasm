@@ -88,6 +88,13 @@ async function observeSelection(page, id) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error("missing target canvas");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("missing target context");
+    /** @type {{
+     *   frames: {
+     *     report: string | null | undefined,
+     *     pixels: { left: number, top: number, right: number, bottom: number, count: number }
+     *   }[],
+     *   running: boolean
+     * }} */
     const observer = window["__selectionDrag"] = { frames: [], running: true };
     const frame = () => {
       if (!observer.running) return;
