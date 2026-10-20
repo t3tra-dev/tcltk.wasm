@@ -154,7 +154,20 @@
 +	    bytesThatFit = tail;
 @@ -7856,0 +7975 @@
 +#endif
-@@ -8406 +8525,7 @@
+@@ -8335 +8454,8 @@
+-    int endX;
++    CharInfo *ciPtr = (CharInfo *)chunkPtr->clientData;
++    int endX, limit = ciPtr->numBytes;
++
++    /* Exclude the last character, not its last UTF byte. */
++    if (limit == chunkPtr->numBytes && limit > 0) {
++	limit = (int)(TkUtfPrev(ciPtr->chars + limit, ciPtr->chars)
++		- ciPtr->chars);
++    }
+@@ -8337 +8463 @@
+-    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, chunkPtr->numBytes-1,
++    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, limit,
+@@ -8406 +8532,7 @@
 -	CharChunkMeasureChars(chunkPtr, NULL, 0, byteIndex, byteIndex+1,
 +	int unit = Tcl_NumUtfChars(ciPtr->chars, byteIndex);
 +	const char *next = Tcl_UtfAtIndex(ciPtr->chars, unit + 1);
