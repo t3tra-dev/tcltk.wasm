@@ -1,0 +1,54 @@
+// build.py places this module alongside the wheel and the X11 DOM backend.
+import "./x11-dom.js";
+
+function installX11Imports(Module) {
+    const LibraryManager = { library: {} };
+    const mergeInto = Object.assign;
+    const UTF8ToString = Module.UTF8ToString;
+    let HEAP16, HEAP32, HEAPU16, HEAPU8;
+
+    /* X11WASM_LIBRARY */
+
+    const { $X11WasmBridge: X11WasmBridge, $X11WasmEventSignal: X11WasmEventSignal,
+            $X11WasmDecodeTextRun: X11WasmDecodeTextRun } = LibraryManager.library;
+    const imports = {};
+    for (const [name, fn] of Object.entries(LibraryManager.library)) {
+        if (!name.startsWith("X11WasmJs") || typeof fn !== "function") continue;
+        imports[name] = (...args) => {
+            // Memory growth can replace the typed arrays between Xlib calls.
+            ({ HEAP16, HEAP32, HEAPU16, HEAPU8 } = Module);
+            return fn(...args);
+        };
+    }
+    Module.mergeLibSymbols(imports, "tcltk-wasm");
+}
+
+export async function loadTkinter(pyodide, root) {
+    const module = pyodide._module;
+    module.x11WasmRoot = root;
+    installX11Imports(module);
+    await pyodide.loadPackage(new URL("@WHEEL@", import.meta.url).href);
+
+    const globals = pyodide.toPy({});
+    try {
+        const filename = pyodide.runPython(`
+import os
+from pathlib import Path
+import _tkinter
+import tkinter
+
+data = Path(tkinter.__file__).parent / "data"
+os.environ["TCL_LIBRARY"] = str(data / "tcl8.6")
+os.environ["TK_LIBRARY"] = str(data / "tk8.6")
+os.environ.setdefault("DISPLAY", "browser")
+_tkinter.__file__
+`, { globals });
+        // DOM input calls back into the Xlib linked inside _tkinter.so.
+        const exports = module.LDSO.loadedLibsByName[filename].exports;
+        for (const [name, fn] of Object.entries(exports)) {
+            if (name.startsWith("X11Wasm") && typeof fn === "function") module["_" + name] = fn;
+        }
+    } finally {
+        globals.destroy();
+    }
+}
