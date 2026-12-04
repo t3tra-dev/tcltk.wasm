@@ -37,7 +37,7 @@ tcl_browser_extra_cflags = -DTCL_WIDE_CLICKS=1
 tk_configure = $common_configure --without-x --disable-xft --disable-xss
 
 rule overlay_tcl_generic
-  command = root=$$(pwd) && overlay="$$root/$tcl_overlay_generic" && mkdir -p "$$overlay" && for src in "$$root/$tcl_src/generic"/*; do name=$${src##*/}; [ "$$name" = tclEvent.c ] || ln -sf "$$src" "$$overlay/$$name" || exit 1; done && patch -s -o "$$overlay/tclEvent.c" "$$root/$tcl_src/generic/tclEvent.c" "$$root/browser/tcl/patches/tclEvent.c.patch" && ln -sf "$$root/browser/tcl/tclWasm.h" "$$overlay/tclWasm.h" && touch "$$root/$tcl_overlay_generic_stamp"
+  command = root=$$(pwd) && overlay="$$root/$tcl_overlay_generic" && mkdir -p "$$overlay" && for src in "$$root/$tcl_src/generic"/*; do name=$${src##*/}; [ "$$name" = tclEvent.c ] || [ "$$name" = tclTimer.c ] || ln -sf "$$src" "$$overlay/$$name" || exit 1; done && for name in tclEvent.c tclTimer.c; do patch -s -o "$$overlay/$$name.patched" "$$root/$tcl_src/generic/$$name" "$$root/browser/tcl/patches/$$name.patch" && mv -f "$$overlay/$$name.patched" "$$overlay/$$name" || exit 1; done && ln -sf "$$root/browser/tcl/tclWasm.h" "$$overlay/tclWasm.h" && touch "$$root/$tcl_overlay_generic_stamp"
   description = overlay Tcl generic browser waits
 
 rule overlay_tcl_unix
@@ -110,7 +110,7 @@ build $browser_dist/LICENSE $
   $x11_src/LICENSE $x11_src/THIRD_PARTY_NOTICES.md $
   $x11_src/LICENSES/X11.txt $x11_src/LICENSES/Tk.txt $x11_src/LICENSES/Lucide.txt
 
-build $tcl_overlay_generic_stamp: overlay_tcl_generic build.ninja browser/tcl/patches/tclEvent.c.patch $tcl_src/generic/tclEvent.c browser/tcl/tclWasm.h
+build $tcl_overlay_generic_stamp: overlay_tcl_generic build.ninja browser/tcl/patches/tclEvent.c.patch browser/tcl/patches/tclTimer.c.patch $tcl_src/generic/tclEvent.c $tcl_src/generic/tclTimer.c browser/tcl/tclWasm.h
 build $tcl_overlay_unix_stamp: overlay_tcl_unix build.ninja browser/tcl/unix/tclUnixTime.c
 build $tcl_build/Makefile: configure_tcl build.ninja $configure_tools/uname
 build $tcl_build/.built: build_tcl $tcl_build/Makefile $tcl_overlay_unix_stamp $tcl_overlay_generic_stamp

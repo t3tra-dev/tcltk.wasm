@@ -80,3 +80,13 @@
      if (!foundEvent) {
  	Tcl_ResetResult(interp);
  	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+@@ -1490,0 +1525 @@
++    int batch = 0;
+@@ -1512,0 +1548,3 @@
++    if (objc == 1 && TclWasm_PollUpdate(interp, &batch) != TCL_OK) {
++	return TCL_ERROR;
++    }
+@@ -1513,0 +1552,3 @@
++	if (objc == 1 && TclWasm_PollUpdate(interp, &batch) != TCL_OK) {
++	    return TCL_ERROR;
++	}

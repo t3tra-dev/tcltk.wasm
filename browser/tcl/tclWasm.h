@@ -12,6 +12,14 @@ extern "C" {
 typedef int (TclWasm_WaitProc)(Tcl_Interp *interp, ClientData clientData);
 void TclWasm_SetWaitProc(TclWasm_WaitProc *proc, ClientData clientData);
 
+/* Optional host sleep for the blocking form of after. A sleep must allow
+ * time to pass without dispatching Tcl events. */
+typedef int (TclWasm_SleepProc)(Tcl_Interp *interp, int ms, ClientData clientData);
+void TclWasm_SetSleepProc(TclWasm_SleepProc *proc, ClientData clientData);
+
+/* Used by full update to collect pending host input, including in busy loops. */
+int TclWasm_PollUpdate(Tcl_Interp *interp, int *batch);
+
 /* Used by vwait and tkwait. batch starts at zero for each nested wait. */
 int TclWasm_WaitEvent(Tcl_Interp *interp, int *batch);
 

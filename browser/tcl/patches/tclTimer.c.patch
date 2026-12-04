@@ -1,0 +1,56 @@
+--- tclTimer.c
++++ tclTimer.c
+@@ -13,0 +14 @@
++#include "tclWasm.h"
+@@ -94,0 +96,2 @@
++    TclWasm_SleepProc *sleepProc;
++    ClientData sleepData;
+@@ -193,0 +197,38 @@
++
++void
++TclWasm_SetSleepProc(TclWasm_SleepProc *proc, ClientData clientData)
++{
++    ThreadSpecificData *tsdPtr = InitTimer();
++
++    tsdPtr->sleepProc = proc;
++    tsdPtr->sleepData = clientData;
++}
++
++static int
++SleepForAfter(Tcl_Interp *interp, int ms)
++{
++    ThreadSpecificData *tsdPtr = InitTimer();
++
++    if (tsdPtr->sleepProc) {
++	return tsdPtr->sleepProc(interp, ms, tsdPtr->sleepData);
++    }
++    Tcl_Sleep(ms);
++    return TCL_OK;
++}
++
++/* Enter the host event queue once on entry to update, then periodically
++ * while callbacks keep adding work. The caller keeps its Tcl event mask. */
++int
++TclWasm_PollUpdate(Tcl_Interp *interp, int *batch)
++{
++    if ((*batch)++ == 0) {
++        ThreadSpecificData *tsdPtr = InitTimer();
++        if (tsdPtr->sleepProc) {
++            return tsdPtr->sleepProc(interp, 0, tsdPtr->sleepData);
++        }
++    } else if (*batch >= 64) {
++        *batch = 0;
++    }
++    return TCL_OK;
++}
++
+@@ -1062 +1103,3 @@
+-		Tcl_Sleep((long) diff);
++		if (SleepForAfter(interp, (int)diff) != TCL_OK) {
++		    return TCL_ERROR;
++		}
+@@ -1080 +1123,3 @@
+-		Tcl_Sleep((long) diff);
++		if (SleepForAfter(interp, (int)diff) != TCL_OK) {
++		    return TCL_ERROR;
++		}

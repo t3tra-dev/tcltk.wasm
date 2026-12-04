@@ -53,3 +53,13 @@
  	}
  
  	/*
+@@ -1184,0 +1195 @@
++    int batch = 0;
+@@ -1211,0 +1223,3 @@
++	if (objc == 1 && TclWasm_PollUpdate(interp, &batch) != TCL_OK) {
++	    return TCL_ERROR;
++	}
+@@ -1212,0 +1227,3 @@
++	    if (objc == 1 && TclWasm_PollUpdate(interp, &batch) != TCL_OK) {
++	        return TCL_ERROR;
++	    }
