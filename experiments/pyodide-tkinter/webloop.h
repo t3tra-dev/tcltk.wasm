@@ -1,20 +1,32 @@
 /* Included by CPython's _tkinter.c to use its existing callback and quit state. */
 static PyObject *
-web_prepare_app(PyObject *app)
+web_pause(int milliseconds)
 {
-    if (app == NULL) return NULL;
     PyObject *module = PyImport_ImportModule("tkinter.webloop");
-    PyObject *yield = module ? PyObject_GetAttrString(module, "_yield_from_tcl") : NULL;
-    Py_XDECREF(module);
-    PyObject *registered = yield ? PyObject_CallMethod(app, "createcommand", "sO",
-            "::tkinter_webloop_yield", yield) : NULL;
-    Py_XDECREF(yield);
-    if (registered == NULL) {
-        Py_DECREF(app);
-        return NULL;
+    if (module == NULL) return NULL;
+    PyObject *result = PyObject_CallMethod(module, "_yield_from_tcl", "i", milliseconds);
+    Py_DECREF(module);
+    return result;
+}
+
+int
+WebSleep(Tcl_Interp *interp, int milliseconds, ClientData unused)
+{
+    (void)unused;
+    /* Tcl_AppInit runs with the GIL held. Normal tk.call/eval and event
+       dispatch enter Tcl through ENTER_TCL and must restore its owner. */
+    int in_tcl = tcl_tstate != NULL;
+    if (in_tcl) { ENTER_PYTHON }
+    PyObject *result = web_pause(milliseconds);
+    if (result == NULL) {
+        if (in_tcl) return PythonCmd_Error(interp);
+        return TCL_ERROR;
     }
-    Py_DECREF(registered);
-    return app;
+    int native = result == Py_False;
+    Py_DECREF(result);
+    if (in_tcl) { LEAVE_PYTHON }
+    if (native && milliseconds != 0) Tcl_Sleep(milliseconds < 0 ? 1 : milliseconds);
+    return TCL_OK;
 }
 
 static PyObject *

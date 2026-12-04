@@ -1,10 +1,10 @@
 // build.py places this module alongside the wheel and the X11 DOM backend.
-import "./x11-dom.js";
+import { attachWorker, domBackend, workerBackend } from "./worker.mjs";
 
-function installX11Imports(Module) {
+function x11Library(Module) {
     const LibraryManager = { library: {} };
     const mergeInto = Object.assign;
-    const UTF8ToString = Module.UTF8ToString;
+    const UTF8ToString = Module?.UTF8ToString;
     let HEAP16, HEAP32, HEAPU16, HEAPU8;
 
     /* X11WASM_LIBRARY */
@@ -20,13 +20,19 @@ function installX11Imports(Module) {
             return fn(...args);
         };
     }
-    Module.mergeLibSymbols(imports, "tcltk-wasm");
+    return { imports, methods: X11WasmBridge.requiredMethods };
+}
+
+export function createTkinterPort(root) {
+    return attachWorker(root, x11Library().methods);
 }
 
 export async function loadTkinter(pyodide, root) {
     const module = pyodide._module;
-    module.x11WasmRoot = root;
-    installX11Imports(module);
+    const { imports, methods } = x11Library(module);
+    module.x11WasmBackend = root instanceof MessagePort
+        ? workerBackend(root, module, methods) : domBackend(root, module);
+    module.mergeLibSymbols(imports, "tcltk-wasm");
     await pyodide.loadPackage(new URL("@WHEEL@", import.meta.url).href);
 
     const globals = pyodide.toPy({});

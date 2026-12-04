@@ -15,7 +15,7 @@ ROOT = HERE.parents[1]
 SRC = ROOT / "third-party"
 ABI_FLAGS = ["-fPIC", "-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm"]
 NAME = "tcltk_wasm"
-VERSION = "0.3"
+VERSION = "0.4"
 TAG = "cp314-cp314-pyemscripten_2026_0_wasm32"
 
 
@@ -60,6 +60,7 @@ def package(dist, cpython, extension):
             archive.writestr(name, data)
             rows.writerow([name, "sha256=" + digest, len(data)])
 
+        add("turtle.py", (cpython / "Lib/turtle.py").read_bytes())
         add("_tkinter.so", extension.read_bytes())
         add("tkinter/webloop.py", (HERE / "webloop.py").read_bytes())
         for source, target in [(cpython / "Lib/tkinter", "tkinter"),
@@ -97,6 +98,18 @@ def main():
     port = build_port(work)
     extension = build_extension(work, port, cpython, args.python_include.resolve())
     wheel = package(dist, cpython, extension)
+    shutil.copyfile(HERE / "worker.mjs", dist / "worker.mjs")
+    # Keep the unmodified CPython test suite and fixtures outside the wheel.
+    lib = cpython / "Lib"
+    with zipfile.ZipFile(dist / "cpython-tests.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in ("__init__.py", "support", "libregrtest", "test_tcl.py", "test_tkinter",
+                     "test_ttk", "test_ttk_textonly.py", "test_turtle.py", "tkinterdata"):
+            entry = lib / "test" / name
+            if not entry.exists():
+                raise FileNotFoundError(entry)
+            for item in sorted(entry.rglob("*")) if entry.is_dir() else [entry]:
+                if item.is_file() and "__pycache__" not in item.parts:
+                    archive.write(item, item.relative_to(lib))
     js = port / "x11/js"
     shutil.copyfile(js / "browser/dom.js", dist / "x11-dom.js")
     host = (HERE / "tkinter.mjs.in").read_text()

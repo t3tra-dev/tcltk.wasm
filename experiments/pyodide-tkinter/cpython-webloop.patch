@@ -64,18 +64,29 @@
  }
 
  /*[clinic input]
-@@ -3211,9 +3168,9 @@
-     CHECK_STRING_LENGTH(className);
-     CHECK_STRING_LENGTH(use);
-
--    return (PyObject *) Tkapp_New(screenName, className,
-+    return web_prepare_app((PyObject *)Tkapp_New(screenName, className,
-                                   interactive, wantobjects, wantTk,
--                                  sync, use);
-+                                  sync, use));
- }
-
- /*[clinic input]
+@@ -2930,4 +2887,19 @@
+-    ENTER_TCL
+-    rv = Tcl_DoOneEvent(flags);
+-    LEAVE_TCL
++    for (;;) {
++        ENTER_TCL
++        rv = Tcl_DoOneEvent(flags | TCL_DONT_WAIT);
++        LEAVE_TCL
++        if (rv || (flags & TCL_DONT_WAIT) ||
++                (flags & TCL_ALL_EVENTS) == TCL_IDLE_EVENTS) break;
++        PyObject *paused = web_pause(-1);
++        if (paused == NULL) return NULL;
++        int native = paused == Py_False;
++        Py_DECREF(paused);
++        if (native) {
++            ENTER_TCL
++            rv = Tcl_DoOneEvent(flags);
++            LEAVE_TCL
++            break;
++        }
++        if (PyErr_CheckSignals() < 0) return NULL;
++    }
+     return PyLong_FromLong(rv);
 @@ -3309,6 +3266,7 @@
      _TKINTER_TKAPP_CREATEFILEHANDLER_METHODDEF
      _TKINTER_TKAPP_DELETEFILEHANDLER_METHODDEF
