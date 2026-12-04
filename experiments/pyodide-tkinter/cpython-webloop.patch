@@ -64,7 +64,7 @@
  }
 
  /*[clinic input]
-@@ -2930,4 +2887,19 @@
+@@ -2930,4 +2887,18 @@
 -    ENTER_TCL
 -    rv = Tcl_DoOneEvent(flags);
 -    LEAVE_TCL
@@ -76,13 +76,12 @@
 +                (flags & TCL_ALL_EVENTS) == TCL_IDLE_EVENTS) break;
 +        PyObject *paused = web_pause(-1);
 +        if (paused == NULL) return NULL;
-+        int native = paused == Py_False;
++        int cannot_suspend = paused == Py_False;
 +        Py_DECREF(paused);
-+        if (native) {
-+            ENTER_TCL
-+            rv = Tcl_DoOneEvent(flags);
-+            LEAVE_TCL
-+            break;
++        if (cannot_suspend) {
++            PyErr_SetString(PyExc_RuntimeError, "blocking dooneevent requires a suspendable "
++                            "call; use DONT_WAIT and yield to asyncio");
++            return NULL;
 +        }
 +        if (PyErr_CheckSignals() < 0) return NULL;
 +    }

@@ -1,0 +1,197 @@
+--- a/tk8.6/msgbox.tcl
++++ b/tk8.6/msgbox.tcl
+@@ -419,6 +419,8 @@
+-    vwait ::tk::Priv(button)
+-    # Copy the result now so any <Destroy> that happens won't cause
+-    # trouble
+-    set result $Priv(button)
+-
+-    ::tk::RestoreFocusGrab $w $focus
++    try {
++        ::tkinter::webloop::wait ::tk::Priv(button) $w
++        # Copy the result now so any <Destroy> that happens won't cause
++        # trouble
++        set result $Priv(button)
++    } finally {
++        ::tk::RestoreFocusGrab $w $focus
++    }
+--- a/tk8.6/clrpick.tcl
++++ b/tk8.6/clrpick.tcl
+@@ -107,4 +107,7 @@
+-    vwait ::tk::Priv(selectColor)
+-    set result $Priv(selectColor)
+-    ::tk::RestoreFocusGrab $w $data(okBtn)
+-    unset data
++    try {
++        ::tkinter::webloop::wait ::tk::Priv(selectColor) $w
++        set result $Priv(selectColor)
++    } finally {
++        ::tk::RestoreFocusGrab $w $data(okBtn)
++        unset data
++    }
+--- a/tk8.6/tkfbox.tcl
++++ b/tk8.6/tkfbox.tcl
+@@ -219 +219,4 @@
+-    vwait ::tk::Priv(selectFilePath)
++    try {
++        ::tkinter::webloop::wait ::tk::Priv(selectFilePath) $w
++    } finally {
++        ::tk::RestoreFocusGrab $w $data(ent) withdraw
+@@ -221 +224,2 @@
+-    ::tk::RestoreFocusGrab $w $data(ent) withdraw
++        # Cleanup traces on selectPath variable
++        #
+@@ -223,8 +227,6 @@
+-    # Cleanup traces on selectPath variable
+-    #
+-
+-    foreach trace [trace info variable data(selectPath)] {
+-	trace remove variable data(selectPath) {*}$trace
+-    }
+-    if {[winfo exists $data(dirMenuBtn)]} {
+-	$data(dirMenuBtn) configure -textvariable {}
++        foreach trace [trace info variable data(selectPath)] {
++            trace remove variable data(selectPath) {*}$trace
++        }
++        if {[winfo exists $data(dirMenuBtn)]} {
++            $data(dirMenuBtn) configure -textvariable {}
++        }
+@@ -546 +548 @@
+-proc ::tk::dialog::file::Update {w} {
++::tkinter::webloop::fileEvent ::tk::dialog::file::Update {w} {
+@@ -853 +855 @@
+-proc ::tk::dialog::file::ActivateEnt {w} {
++::tkinter::webloop::fileEvent ::tk::dialog::file::ActivateEnt {w} {
+@@ -1057 +1059 @@
+-proc ::tk::dialog::file::ListInvoke {w filenames} {
++::tkinter::webloop::fileEvent ::tk::dialog::file::ListInvoke {w filenames} {
+--- a/tk8.6/choosedir.tcl
++++ b/tk8.6/choosedir.tcl
+@@ -111 +111,4 @@
+-    vwait ::tk::Priv(selectFilePath)
++    try {
++        ::tkinter::webloop::wait ::tk::Priv(selectFilePath) $w
++    } finally {
++        ::tk::RestoreFocusGrab $w $data(ent) withdraw
+@@ -113,4 +116,2 @@
+-    ::tk::RestoreFocusGrab $w $data(ent) withdraw
+-
+-    # Cleanup traces on selectPath variable
+-    #
++        # Cleanup traces on selectPath variable
++        #
+@@ -118,2 +119,6 @@
+-    foreach trace [trace info variable data(selectPath)] {
+-	trace remove variable data(selectPath) [lindex $trace 0] [lindex $trace 1]
++        foreach trace [trace info variable data(selectPath)] {
++            trace remove variable data(selectPath) [lindex $trace 0] [lindex $trace 1]
++        }
++        if {[winfo exists $data(dirMenuBtn)]} {
++            $data(dirMenuBtn) configure -textvariable {}
++        }
+@@ -121,3 +125,0 @@
+-    if {[winfo exists $data(dirMenuBtn)]} {
+-	$data(dirMenuBtn) configure -textvariable {}
+-    }
+--- a/tk8.6/xmfbox.tcl
++++ b/tk8.6/xmfbox.tcl
+@@ -54,3 +54,6 @@
+-    vwait ::tk::Priv(selectFilePath)
+-    set result $Priv(selectFilePath)
+-    ::tk::RestoreFocusGrab $w $data(sEnt) withdraw
++    try {
++        ::tkinter::webloop::wait ::tk::Priv(selectFilePath) $w
++        set result $Priv(selectFilePath)
++    } finally {
++        ::tk::RestoreFocusGrab $w $data(sEnt) withdraw
++    }
+@@ -632 +635 @@
+-proc ::tk::MotifFDialog_BrowseDList {w} {
++::tkinter::webloop::fileEvent ::tk::MotifFDialog_BrowseDList {w} {
+@@ -794 +797 @@
+-proc ::tk::MotifFDialog_ActivateFEnt {w} {
++::tkinter::webloop::fileEvent ::tk::MotifFDialog_ActivateFEnt {w} {
+@@ -817 +820 @@
+-proc ::tk::MotifFDialog_ActivateSEnt {w} {
++::tkinter::webloop::fileEvent ::tk::MotifFDialog_ActivateSEnt {w} {
+--- a/tk8.6/dialog.tcl
++++ b/tk8.6/dialog.tcl
+@@ -147 +147,6 @@
+-    tkwait visibility $w
++    try {
++        tkwait visibility $w
++    } on error {msg options} {
++        destroy $w
++        return -options $options $msg
++    }
+@@ -164 +169,7 @@
+-    vwait ::tk::Priv(button)
++    try {
++        vwait ::tk::Priv(button)
++    } finally {
++        catch {
++            # It's possible that the window has already been destroyed,
++            # hence this "catch".  Delete the Destroy handler so that
++            # Priv(button) doesn't get reset by it.
+@@ -166,6 +177,3 @@
+-    catch {
+-	# It's possible that the window has already been destroyed,
+-	# hence this "catch".  Delete the Destroy handler so that
+-	# Priv(button) doesn't get reset by it.
+-
+-	bind $w <Destroy> {}
++            bind $w <Destroy> {}
++        }
++        tk::RestoreFocusGrab $w $focus
+@@ -173 +181 @@
+-    tk::RestoreFocusGrab $w $focus
++
+--- a/tkinter/simpledialog.py
++++ b/tkinter/simpledialog.py
+@@ -66,4 +66,6 @@
+-        self.root.wait_visibility()
+-        self.root.grab_set()
+-        self.root.mainloop()
+-        self.root.destroy()
++        try:
++            self.root.wait_visibility()
++            self.root.grab_set()
++            self.root.mainloop()
++        finally:
++            self.root.destroy()
+@@ -143,3 +145,7 @@
+-        self.wait_visibility()
+-        self.grab_set()
+-        self.wait_window(self)
++        try:
++            self.wait_visibility()
++            self.grab_set()
++            self.wait_window(self)
++        except BaseException:
++            self.destroy()
++            raise
+--- a/tkinter/filedialog.py
++++ b/tkinter/filedialog.py
+@@ -135,10 +135,12 @@
+-        self.top.wait_visibility() # window needs to be visible for the grab
+-        self.top.grab_set()
+-        self.how = None
+-        self.master.mainloop()          # Exited by self.quit(how)
+-        if key:
+-            directory, pattern = self.get_filter()
+-            if self.how:
+-                directory = os.path.dirname(self.how)
+-            dialogstates[key] = directory, pattern
+-        self.top.destroy()
++        try:
++            self.top.wait_visibility() # window needs to be visible for the grab
++            self.top.grab_set()
++            self.how = None
++            self.master.mainloop()          # Exited by self.quit(how)
++            if key:
++                directory, pattern = self.get_filter()
++                if self.how:
++                    directory = os.path.dirname(self.how)
++                dialogstates[key] = directory, pattern
++        finally:
++            self.top.destroy()

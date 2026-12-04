@@ -2,11 +2,26 @@ import { loadPyodide } from "/runtime/pyodide.mjs";
 import { loadTkinter } from "/dist/tkinter.mjs";
 
 export async function check(target, interact, mode) {
+    const cooperative = mode.endsWith("-no-jspi");
+    const nativeJSPI = typeof WebAssembly.Suspending === "function" || typeof WebAssembly.Suspender === "function";
+    if (cooperative) {
+        // Hide both API generations before Pyodide probes the JS engine.
+        for (const name of ["Suspending", "Suspender", "promising"]) Reflect.deleteProperty(WebAssembly, name);
+    }
     const py = await loadPyodide({ indexURL: new URL("/runtime/", location.href).href });
     await loadTkinter(py, target);
     const results = { mode };
     globalThis.sendClick = (x, y) => interact({ action: "click", x, y });
     globalThis.sendKey = () => interact({ action: "key" });
+    if (cooperative) {
+        if (py._module.jspiSupported || globalThis.crossOriginIsolated !== mode.startsWith("worker")) {
+            throw new Error("Unexpected runtime capabilities in " + mode);
+        }
+        globalThis.painted = () => interact({ action: "pixels" });
+        results.nativeJSPI = nativeJSPI;
+        results.events = await py.runPythonAsync(await (await fetch("/cooperative.py")).text());
+        return results;
+    }
     await py.runPythonAsync(`
 import tkinter as tk, turtle, js
 from tkinter import messagebox
@@ -123,8 +138,7 @@ finally:
     results.sync = py.runPython(`
 app = tk.Tcl()
 app.mainloop()
-app.after(1)
-app.after(5, lambda: app.setvar("counted", 1))
+app.after(0, lambda: app.setvar("counted", 1))
 assert app.dooneevent(_tkinter.TIMER_EVENTS) == 1
 assert int(app.getvar("counted")) == 1
 original = tk.wantobjects

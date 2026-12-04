@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -15,7 +16,7 @@ ROOT = HERE.parents[1]
 SRC = ROOT / "third-party"
 ABI_FLAGS = ["-fPIC", "-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm"]
 NAME = "tcltk_wasm"
-VERSION = "0.4"
+VERSION = "0.5"
 TAG = "cp314-cp314-pyemscripten_2026_0_wasm32"
 
 
@@ -49,7 +50,7 @@ def build_extension(work, port, cpython, python_include):
     return extension
 
 
-def package(dist, cpython, extension):
+def package(dist, cpython, extension, libraries):
     wheel = dist / f"{NAME}-{VERSION}-{TAG}.whl"
     info = f"{NAME}-{VERSION}.dist-info"
     record = io.StringIO()
@@ -63,9 +64,9 @@ def package(dist, cpython, extension):
         add("turtle.py", (cpython / "Lib/turtle.py").read_bytes())
         add("_tkinter.so", extension.read_bytes())
         add("tkinter/webloop.py", (HERE / "webloop.py").read_bytes())
-        for source, target in [(cpython / "Lib/tkinter", "tkinter"),
+        for source, target in [(libraries / "tkinter", "tkinter"),
                                (SRC / "tcl/library", "tkinter/data/tcl8.6"),
-                               (SRC / "tk/library", "tkinter/data/tk8.6")]:
+                               (libraries / "tk8.6", "tkinter/data/tk8.6")]:
             for file in sorted(source.rglob("*")):
                 if file.is_file() and "__pycache__" not in file.parts:
                     add(f"{target}/{file.relative_to(source).as_posix()}", file.read_bytes())
@@ -97,7 +98,14 @@ def main():
     cpython = args.cpython.resolve()
     port = build_port(work)
     extension = build_extension(work, port, cpython, args.python_include.resolve())
-    wheel = package(dist, cpython, extension)
+    with tempfile.TemporaryDirectory(dir=work) as staging:
+        libraries = Path(staging)
+        shutil.copytree(cpython / "Lib/tkinter", libraries / "tkinter")
+        shutil.copytree(SRC / "tk/library", libraries / "tk8.6")
+        subprocess.run(["patch", "-s", "-p1", "-i", HERE / "dialogs.patch"], cwd=libraries, check=True)
+        with (libraries / "tk8.6/tk.tcl").open("ab") as tk_init:
+            tk_init.write(b"\n" + (HERE / "dialog.tcl").read_bytes())
+        wheel = package(dist, cpython, extension, libraries)
     shutil.copyfile(HERE / "worker.mjs", dist / "worker.mjs")
     # Keep the unmodified CPython test suite and fixtures outside the wheel.
     lib = cpython / "Lib"

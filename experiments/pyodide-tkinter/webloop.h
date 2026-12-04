@@ -22,10 +22,17 @@ WebSleep(Tcl_Interp *interp, int milliseconds, ClientData unused)
         if (in_tcl) return PythonCmd_Error(interp);
         return TCL_ERROR;
     }
-    int native = result == Py_False;
+    int cannot_suspend = result == Py_False;
     Py_DECREF(result);
     if (in_tcl) { LEAVE_PYTHON }
-    if (native && milliseconds != 0) Tcl_Sleep(milliseconds < 0 ? 1 : milliseconds);
+    if (cannot_suspend && milliseconds != 0) {
+        const char *message = milliseconds > 0
+            ? "blocking after requires a suspendable call; use await asyncio.sleep() or after(ms, callback)"
+            : "waiting for Tk events requires a suspendable call; use await tkinter.webloop.mainloop_async(root) or dialog_async()";
+        Tcl_SetObjResult(interp, Tcl_NewStringObj(message, -1));
+        Tcl_SetErrorCode(interp, "TKINTER", "WEBLOOP", "CANNOT_SUSPEND", NULL);
+        return TCL_ERROR;
+    }
     return TCL_OK;
 }
 
