@@ -4,6 +4,23 @@ Browser port of Tcl/Tk, built with Emscripten.
 
 Tcl/Tk version: 8.6.18
 
+## Embedding the event loop
+
+A host can register a callback with `TclWasm_SetWaitProc(proc, clientData)`
+from [tclWasm.h](browser/tcl/tclWasm.h). The callback applies to interpreters
+on the current Tcl thread, including Tcl-only interpreters. During `vwait`
+and all three forms of `tkwait`, Tcl dispatches ready events and calls the
+host when the queue is idle or after 64 events. The callback should yield
+one host turn, then return `TCL_OK`. It may set the interpreter result and
+return `TCL_ERROR` to end the wait. Passing a null callback restores Tcl's
+normal notifier behavior.
+
+The browser sample uses Asyncify and `emscripten_sleep(16)` for this callback.
+Browser input can then enter the X event queue while a Tcl script is waiting.
+The suspended script resumes on the same stack and checks its variable or
+window condition. The sample's outer event pump defers Tcl dispatch while
+the callback is suspended.
+
 ## Chrome Test Logs
 
 On POSIX systems, Chrome crash reporting or updater descendants may retain

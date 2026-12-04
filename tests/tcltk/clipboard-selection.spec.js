@@ -253,6 +253,7 @@ test("Tk CLIPBOARD selection owner failure clears browser clipboard bridge", asy
   const script = [
     "package require Tk",
     `set ::selectionPayload {${value}}`,
+    "proc bgerror {message} {set ::ownerError $message}",
     "proc __tkBrowserGoodClipboardHandler {type offset maxChars} {",
     "  return $::selectionPayload",
     "}",
@@ -270,7 +271,7 @@ test("Tk CLIPBOARD selection owner failure clears browser clipboard bridge", asy
     "selection own -selection CLIPBOARD .badClipOwner",
     "update",
     "set failStatus [catch {selection get -selection CLIPBOARD} failMessage]",
-    "list ready $first $failStatus",
+    "list ready $first $failStatus [set ::ownerError]",
   ].join("\n");
   const query = new URLSearchParams({ eval: script }).toString();
 
@@ -279,7 +280,7 @@ test("Tk CLIPBOARD selection owner failure clears browser clipboard bridge", asy
     timeout: 15000,
   });
   await expect(page.locator("#tk-browser-result")).toHaveText(
-    `ready {${value}} 1`,
+    `ready {${value}} 1 {clipboard owner failed}`,
   );
 
   const clipboard = await page.evaluate(async () => {

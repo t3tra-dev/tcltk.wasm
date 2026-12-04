@@ -1215,7 +1215,7 @@ test("Tk save dialog falls back to Blob download path without picker API", async
   });
 });
 
-test("Tk native dialog wrappers preserve unavailable errors when Tk fallback cannot wait", async ({
+test("Tk save dialog waits for fallback cancellation and preserves errors if the fallback fails", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -1230,18 +1230,26 @@ test("Tk native dialog wrappers preserve unavailable errors when Tk fallback can
   });
 
   const script = [
-    "set code [catch {tk_getSaveFile -initialfile no-activation} result options]",
-    "join [list ready $code $result [dict get $options -errorcode]] |",
+    "after idle {browser::setResult [winfo id .__tk_filedialog.contents.f2.cancel]}",
+    "set path [tk_getSaveFile -initialfile no-activation]",
+    "rename ::tk::browser::getSaveFileFallback {}",
+    "interp alias {} ::tk::browser::getSaveFileFallback {} error {fallback failed}",
+    "set code [catch {tk_getSaveFile} result options]",
+    "join [list ready $path $code $result [dict get $options -errorcode]] |",
   ].join("\n");
   const query = new URLSearchParams({ eval: script }).toString();
 
   await page.goto(`/tcltk.html?${query}`);
+  const result = page.locator("#tk-browser-result");
+  await expect(result).toHaveText(/^(0x[0-9a-f]+|[0-9]+)$/i);
+  const xid = Number.parseInt(await result.innerText(), 0);
+  await page.locator(`[data-x11-wasm-xid="${xid}"]`).click();
   await expect(page.locator("#tk-browser-status")).toHaveText("eval ok", {
     timeout: 15000,
   });
 
   expect(((await page.locator("#tk-browser-result").textContent()) || "").trim())
-    .toBe("ready|1|browser native dialog is not available|TK BROWSER DIALOG_UNAVAILABLE");
+    .toBe("ready||1|browser native dialog is not available|TK BROWSER DIALOG_UNAVAILABLE");
 });
 
 test("Tk native file dialogs return empty strings on browser cancel", async ({

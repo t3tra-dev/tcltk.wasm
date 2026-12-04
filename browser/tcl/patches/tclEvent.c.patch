@@ -1,0 +1,82 @@
+--- tclEvent.c
++++ tclEvent.c
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include "tclInt.h"
++#include "tclWasm.h"
+ 
+ /*
+  * The data structure below is used to report background errors. One such
+@@ -92,6 +93,8 @@
+ static Tcl_ExitProc *appExitPtr = NULL;
+ 
+ typedef struct ThreadSpecificData {
++    TclWasm_WaitProc *waitProc;
++    ClientData waitData;
+     ExitHandler *firstExitPtr;	/* First in list of all exit handlers for this
+ 				 * thread. */
+     int inExit;			/* True when this thread is exiting. This is
+@@ -1366,6 +1369,31 @@
+     return tsdPtr->inExit;
+ }
+ 
++void
++TclWasm_SetWaitProc(TclWasm_WaitProc *proc, ClientData clientData)
++{
++    ThreadSpecificData *tsdPtr = Tcl_GetThreadData(&dataKey, sizeof(*tsdPtr));
++
++    tsdPtr->waitProc = proc;
++    tsdPtr->waitData = clientData;
++}
++
++int
++TclWasm_WaitEvent(Tcl_Interp *interp, int *batch)
++{
++    ThreadSpecificData *tsdPtr = Tcl_GetThreadData(&dataKey, sizeof(*tsdPtr));
++
++    if (!tsdPtr->waitProc) {
++        return Tcl_DoOneEvent(TCL_ALL_EVENTS);
++    }
++    if (*batch < 64 && Tcl_DoOneEvent(TCL_ALL_EVENTS | TCL_DONT_WAIT)) {
++        ++*batch;
++        return 1;
++    }
++    *batch = 0;
++    return tsdPtr->waitProc(interp, tsdPtr->waitData) == TCL_OK ? 1 : -1;
++}
++
+ /*
+  *----------------------------------------------------------------------
+  *
+@@ -1390,7 +1418,7 @@
+     int objc,			/* Number of arguments. */
+     Tcl_Obj *const objv[])	/* Argument objects. */
+ {
+-    int done, foundEvent;
++    int done, foundEvent, batch = 0;
+     const char *nameString;
+ 
+     if (objc != 2) {
+@@ -1406,7 +1434,10 @@
+     done = 0;
+     foundEvent = 1;
+     while (!done && foundEvent) {
+-	foundEvent = Tcl_DoOneEvent(TCL_ALL_EVENTS);
++	foundEvent = TclWasm_WaitEvent(interp, &batch);
++	if (foundEvent < 0) {
++	    break;
++	}
+ 	if (Tcl_Canceled(interp, TCL_LEAVE_ERR_MSG) == TCL_ERROR) {
+ 	    break;
+ 	}
+@@ -1420,6 +1451,9 @@
+ 	    TCL_GLOBAL_ONLY|TCL_TRACE_WRITES|TCL_TRACE_UNSETS,
+ 	    VwaitVarProc, &done);
+ 
++    if (foundEvent < 0) {
++	return TCL_ERROR;
++    }
+     if (!foundEvent) {
+ 	Tcl_ResetResult(interp);
+ 	Tcl_SetObjResult(interp, Tcl_ObjPrintf(

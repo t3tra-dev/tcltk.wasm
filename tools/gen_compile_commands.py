@@ -161,12 +161,13 @@ def browser_app_entries(
     tcl_build = root / "build/emscripten/tcl"
     tk_build = root / "build/emscripten/tk"
     tcl_overlay = root / "build/emscripten/overlay/tcl/unix"
+    tcl_generic_overlay = root / "build/emscripten/overlay/tcl/generic"
     tk_overlay = root / "build/emscripten/overlay/tk/unix"
     tk_generic_overlay = root / "build/emscripten/overlay/tk/generic"
     app_includes = [
         x11_src / "include",
         tcl_build,
-        tcl_src / "generic",
+        tcl_generic_overlay,
         tcl_src / "unix",
         tcl_overlay,
         tk_build,
@@ -247,6 +248,7 @@ def main():
     tcl_build = root / "build/emscripten/tcl"
     tk_build = root / "build/emscripten/tk"
     tcl_overlay = root / "build/emscripten/overlay/tcl/unix"
+    tcl_generic_overlay = root / "build/emscripten/overlay/tcl/generic"
     tk_overlay = root / "build/emscripten/overlay/tk/unix"
     tk_generic_overlay = root / "build/emscripten/overlay/tk/generic"
     x11_include = root / "third-party/x11.wasm/include"
@@ -257,6 +259,7 @@ def main():
             tcl_build,
             [
                 f"UNIX_DIR={tcl_overlay}",
+                f"GENERIC_DIR={tcl_generic_overlay}",
                 "EXTRA_CFLAGS=-DTCL_WIDE_CLICKS=1",
                 "libtcl8.6.a",
             ],
@@ -266,6 +269,7 @@ def main():
             [
                 f"UNIX_DIR={tk_overlay}",
                 f"GENERIC_DIR={tk_generic_overlay}",
+                f"TCL_GENERIC_DIR={tcl_generic_overlay}",
                 f"X11_INCLUDES=-I{x11_include} -I{tk_xlib} -DHAVE_XSS=1",
                 "libtk8.6.a",
             ],

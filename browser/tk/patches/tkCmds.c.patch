@@ -1,0 +1,55 @@
+--- tkCmds.c
++++ tkCmds.c
+@@ -13,6 +13,7 @@
+  */
+ 
+ #include "tkInt.h"
++#include "tclWasm.h"
+ 
+ #if defined(_WIN32)
+ #include "tkWinInt.h"
+@@ -996,7 +997,7 @@
+     Tcl_Obj *const objv[])	/* Argument objects. */
+ {
+     Tk_Window tkwin = (Tk_Window)clientData;
+-    int done, index;
++    int done, index, batch = 0;
+     int code = TCL_OK;
+     static const char *const optionStrings[] = {
+ 	"variable", "visibility", "window", NULL
+@@ -1028,7 +1029,10 @@
+ 		code = TCL_ERROR;
+ 		break;
+ 	    }
+-	    Tcl_DoOneEvent(0);
++	    if (TclWasm_WaitEvent(interp, &batch) < 0) {
++		code = TCL_ERROR;
++		break;
++	    }
+ 	}
+ 	Tcl_UntraceVar2(interp, Tcl_GetString(objv[2]),
+ 		NULL, TCL_GLOBAL_ONLY|TCL_TRACE_WRITES|TCL_TRACE_UNSETS,
+@@ -1051,7 +1055,10 @@
+ 		code = TCL_ERROR;
+ 		break;
+ 	    }
+-	    Tcl_DoOneEvent(0);
++	    if (TclWasm_WaitEvent(interp, &batch) < 0) {
++		code = TCL_ERROR;
++		break;
++	    }
+ 	}
+ 	if ((done != 0) && (done != 1)) {
+ 	    /*
+@@ -1087,7 +1094,10 @@
+ 		code = TCL_ERROR;
+ 		break;
+ 	    }
+-	    Tcl_DoOneEvent(0);
++	    if (TclWasm_WaitEvent(interp, &batch) < 0) {
++		code = TCL_ERROR;
++		break;
++	    }
+ 	}
+ 
+ 	/*

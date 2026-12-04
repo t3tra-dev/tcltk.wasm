@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tcl.h>
+#include "tclWasm.h"
 #include <tk.h>
 
 extern int TkBrowserServiceXEvents(void);
@@ -20,6 +21,18 @@ extern int TkpMeasureCharsInContext(Tk_Font tkfont, const char *source,
 	int *lengthPtr);
 
 static Tcl_Interp *browserInterp;
+static int browserWaiting;
+
+static int
+BrowserWait(Tcl_Interp *interp, ClientData clientData)
+{
+    (void)interp;
+    (void)clientData;
+    browserWaiting = 1;
+    emscripten_sleep(16);
+    browserWaiting = 0;
+    return TCL_OK;
+}
 
 static const char *demoScript =
     "namespace eval ::browser {}\n"
@@ -2443,6 +2456,9 @@ BrowserEventLoop(
 {
     Tcl_Interp *interp = (Tcl_Interp *)clientData;
 
+    if (browserWaiting) {
+        return;
+    }
     BrowserDrainQueuedControlEvents();
     TkBrowserServiceXEvents();
     BrowserDrainTclEvents();
@@ -2454,7 +2470,7 @@ TkBrowserServiceUserActivationEvents(void)
 {
     int events = 0;
 
-    if (browserInterp == NULL) {
+    if (browserInterp == NULL || browserWaiting) {
 	return 0;
     }
     events += TkBrowserServiceXEvents();
@@ -2479,6 +2495,7 @@ main(
 	return 1;
     }
     browserInterp = interp;
+    TclWasm_SetWaitProc(BrowserWait, NULL);
     Tcl_SetVar(interp, "tcl_library", "/lib/tcl8.6", TCL_GLOBAL_ONLY);
     Tcl_SetVar2(interp, "env", "TCL_LIBRARY", "/lib/tcl8.6", TCL_GLOBAL_ONLY);
     Tcl_SetVar2(interp, "env", "TK_LIBRARY", "/lib/tk8.6", TCL_GLOBAL_ONLY);
