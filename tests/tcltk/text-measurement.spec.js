@@ -299,12 +299,7 @@ for (const [name, prefix] of clusters) {
     ].join("\n")));
     const run = await drawnTextRun(page, prefix);
     const glyph = await pixelBounds(page, glyphId, "nonwhite");
-    const glyphPixels = glyph.count;
-    expect(glyphPixels, "independent complete-glyph reference is nonblank").toBeGreaterThan(20);
-    expect(glyph.left, "reference has no left overhang").toBeGreaterThanOrEqual(12);
-    expect(glyph.right, "adjacent glyphs cannot overlap").toBeLessThan(12 + run.advance);
-    const lineHeight = Number(await evalText(page, "font metrics {Helvetica -32} -linespace"));
-    expect(glyph.bottom - glyph.top + 1).toBeLessThanOrEqual(lineHeight);
+    expect(glyph.count, "independent complete-glyph reference is nonblank").toBeGreaterThan(20);
     for (const width of [run.advance * 2, run.advance - 1, 1]) {
       await page.evaluate(() => { window.__textOracle.fills.length = 0; });
       const values = (await evalText(page, [
@@ -338,9 +333,21 @@ for (const [name, prefix] of clusters) {
         `width=${width}: complete glyphs only: ${JSON.stringify(complex)}`).toBe(true);
       const lines = new Set(complex.map((fill) => fill.y));
       expect(lines.size, `width=${width}: paint must actually wrap`).toBeGreaterThan(1);
-      expect((await pixelBounds(page, Number(values[2]), "nonwhite")).count,
-        `width=${width}: exactly three complete glyphs survive pixel readback`)
-        .toBe(glyphPixels * 3);
+      // Fallback fonts can paint past the nominal line height. Explicit line
+      // breaks give an independent pixel reference, including any overlap.
+      const rows = width === run.advance * 2 ? [prefix + prefix, prefix] : [prefix, prefix, prefix];
+      const canvas = page.locator(`[data-x11-wasm-xid="${Number(values[2])}"] > canvas`);
+      const snapshot = () => canvas.evaluate((element) => {
+        window.Module.x11WasmBackend.flush();
+        return element.toDataURL();
+      });
+      const wrapped = await snapshot();
+      await evalText(page, [
+        ".w delete all",
+        `.w create text 12 8 -anchor nw -text {${rows.join("\n")}} -font {Helvetica -32}`,
+        "update",
+      ].join("\n"));
+      expect(wrapped === await snapshot(), `width=${width}: wrapped glyph pixels match explicit line breaks`).toBe(true);
     }
   });
 
