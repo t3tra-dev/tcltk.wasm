@@ -21,7 +21,20 @@ The suspended script resumes on the same stack and checks its variable or
 window condition. The sample's outer event pump defers Tcl dispatch while
 the callback is suspended.
 
-## Chrome Test Logs
+## Browser tests
+
+The window manager integration tests load both the Tcl/Tk sample and the
+standalone X11 app. Build both in a checkout with initialized submodules.
+
+```sh
+npm ci
+npx playwright install chromium
+ninja -f build.ninja browser
+ninja -C third-party/x11.wasm -f build.ninja browser
+npm run test:browser
+```
+
+### Chrome Test Logs
 
 On POSIX systems, Chrome crash reporting or updater descendants may retain
 its stderr pipe and delay Playwright shutdown. Opt into per-run regular-file

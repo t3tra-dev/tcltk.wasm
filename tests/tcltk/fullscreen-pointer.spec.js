@@ -2,8 +2,10 @@
 
 const { test, expect } = require("@playwright/test");
 const { evalTcl, openTkApp } = require("../support/tcltk");
+const { resizeFullscreenViewport } = require("../../third-party/x11.wasm/tests/support/fullscreen");
 
-test.use({ viewport: { width: 1440, height: 1000 } });
+const initialViewport = { width: 1440, height: 1000 };
+test.use({ viewport: initialViewport });
 
 async function openSample(page, wm = true) {
   await openTkApp(page);
@@ -102,16 +104,15 @@ async function exitFullscreen(page) {
   await expect.poll(() => evalTcl(page, "update; wm attributes . -fullscreen")).toBe("0");
 }
 
-async function expectFullGeometry(page, ids, records) {
-  const viewport = page.viewportSize();
-  if (!viewport) throw new Error("missing fullscreen test viewport");
+async function expectFullGeometry(page, ids, records, { width, height } = initialViewport) {
   await expect.poll(async () => {
     const s = await geometry(page, ids);
     return s.tk.slice(2);
-  }).toEqual([0, 0, viewport.width, viewport.height]);
+  }).toEqual([0, 0, width, height]);
   const s = await geometry(page, ids);
   records.push({ phase: "fullscreen geometry", ...s });
   expect(s.fullscreen).toBe(String(ids.client));
+  expect(s.viewport).toEqual([width, height]);
   expect(s.rootSize).toEqual(s.viewport);
   expect(s.tk[0]).toBe(1);
   for (const name of ["frame", "client", "metadata"]) {
@@ -193,15 +194,16 @@ async function recordRun(page, testInfo, run) {
 for (const wm of [true, false]) {
   test(`sample fullscreen geometry and Motion follow repeated resize with WM ${wm ? "ON" : "OFF"}`, async ({ page }, testInfo) => {
     const ids = await openSample(page, wm);
+    const session = await page.context().newCDPSession(page);
     await recordRun(page, testInfo, async (records) => {
       const normal = await geometry(page, ids);
       records.push({ phase: "normal", ...normal });
       for (let cycle = 0; cycle < 2; cycle++) {
         await enterSample(page, ids);
         for (const [width, height] of [[1440, 1000], [1280, 820], [1360, 900]]) {
-          await page.setViewportSize({ width, height });
+          await resizeFullscreenViewport(session, width, height);
           await settleRoot(page);
-          await expectFullGeometry(page, ids, records);
+          await expectFullGeometry(page, ids, records, { width, height });
           expectPointer(await pointer(page, ids, false, records), ids, true, false);
         }
         await exitFullscreen(page);
@@ -248,6 +250,7 @@ test("sample native fullscreen survives repeated no-op manager raises independen
 
 test("hinted sample preserves normal and zoomed restore geometry across native fullscreen", async ({ page }, testInfo) => {
   const ids = await openSample(page);
+  const session = await page.context().newCDPSession(page);
   await evalTcl(page, [
     "wm minsize . 20 15", "wm grid . 24 16 8 6", "wm maxsize . 60 40",
     "wm geometry . 32x24+43+71", "update",
@@ -261,9 +264,9 @@ test("hinted sample preserves normal and zoomed restore geometry across native f
       expect(before.tk[1]).toBe(Number(zoomed));
       await enterFromShell(page);
       for (const [width, height] of [[1440, 1000], [1280, 820], [1440, 1000]]) {
-        await page.setViewportSize({ width, height });
+        await resizeFullscreenViewport(session, width, height);
         await settleRoot(page);
-        await expectFullGeometry(page, ids, records);
+        await expectFullGeometry(page, ids, records, { width, height });
         expectPointer(await pointer(page, ids, false, records), ids, true, false);
       }
       await exitFullscreen(page);
