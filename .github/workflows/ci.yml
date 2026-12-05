@@ -1,0 +1,41 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --global typescript@6.0.3
+      - run: npx playwright install --with-deps chromium
+      - name: Build Tcl/Tk and the X11 browser fixture
+        run: |
+          ninja -f build.ninja browser
+          ninja -C third-party/x11.wasm -f build.ninja browser
+      - run: node --test tests/support/*.test.cjs
+      - run: npm run test:browser
+      - name: Upload failed browser traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces
+          path: test-results/
