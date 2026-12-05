@@ -1,0 +1,9 @@
+{
+  "name": "tcltk.wasm",
+  "description": "Tcl/Tk for the browser, built with Emscripten",
+  "license": "SEE LICENSE IN THIRD_PARTY_NOTICES.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/t3tra-dev/tcltk.wasm.git"
+  }
+}

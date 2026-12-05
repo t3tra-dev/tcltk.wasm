@@ -4,6 +4,18 @@ Browser port of Tcl/Tk, built with Emscripten.
 
 Tcl/Tk version: 8.6.18
 
+## npm distribution
+
+The [npm package](npm/README.md) contains the prebuilt browser distribution.
+Publishing a stable GitHub Release (`vX.Y.Z`) builds its tagged sources and
+publishes the tarball to npm. The trusted publisher is the GitHub Actions
+workflow `publish.yml` in this repository, with direct publishing enabled
+and the environment field left empty.
+
+To pack an existing release, run `Publish to npm` from `main` in Actions
+and enter its tag. Download the `npm-package` artifact to inspect or install
+the tarball. Select `Publish the tarball to npm` to publish that version.
+
 ## Embedding the event loop
 
 A host can register a callback with `TclWasm_SetWaitProc(proc, clientData)`
