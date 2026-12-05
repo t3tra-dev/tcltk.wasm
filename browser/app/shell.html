@@ -120,48 +120,29 @@
       };
     })();
   </script>
-  <script>
-    function tkBrowserArgumentsFromLocation() {
-      const params = new URLSearchParams(window.location.search);
-      return [
-        ...params.getAll("argv"),
-        ...params.getAll("arg")
-      ];
+  <script type="module">
+    import { createTclTk, TclError } from "./index.js";
+    const status = document.querySelector("#tk-browser-status");
+    const result = document.querySelector("#tk-browser-result");
+    const query = new URLSearchParams(location.search);
+    const args = [...query.getAll("argv"), ...query.getAll("arg")];
+    const scripts = query.getAll("eval");
+    const demo = !args.length && !scripts.length;
+    try {
+      globalThis.tk = await createTclTk({
+        root: "#tk-browser-root", args: demo ? ["--demo"] : args, scripts,
+        onStatus(text) { status.textContent = demo && text === "eval ok" ? "running" : text; },
+        onResult(value, code) {
+          result.textContent = value;
+          result.dataset.code = String(code);
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof TclError)) {
+        status.textContent = String(error);
+        throw error;
+      }
     }
-
-    function tkBrowserEvalScriptsFromLocation() {
-      const params = new URLSearchParams(window.location.search);
-      return params.getAll("eval");
-    }
-
-    var Module = globalThis.Module || {};
-    if (!Object.prototype.hasOwnProperty.call(Module, "x11WasmRoot")) {
-      Module.x11WasmRoot = "#tk-browser-root";
-    }
-    if (!Object.prototype.hasOwnProperty.call(Module, "arguments")) {
-      Module.arguments = tkBrowserArgumentsFromLocation();
-    }
-    if (!Object.prototype.hasOwnProperty.call(Module, "tkBrowserEvalScripts")) {
-      Module.tkBrowserEvalScripts = tkBrowserEvalScriptsFromLocation();
-    }
-    if (!Object.prototype.hasOwnProperty.call(Module, "x11WasmServiceUserActivationEvents")) {
-      Module.x11WasmServiceUserActivationEvents = function() {
-        const service = Module._TkBrowserServiceUserActivationEvents;
-        return typeof service === "function" ? service() : 0;
-      };
-    }
-    if (!Object.prototype.hasOwnProperty.call(Module, "print")) {
-      Module.print = function(text) {
-        console.log(text);
-      };
-    }
-    if (!Object.prototype.hasOwnProperty.call(Module, "printErr")) {
-      Module.printErr = function(text) {
-        console.error(text);
-      };
-    }
-    globalThis.Module = Module;
   </script>
-  {{{ SCRIPT }}}
 </body>
 </html>

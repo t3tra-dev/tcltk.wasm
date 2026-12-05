@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 test("Tk grid propagates requested and actual label size", async ({ page }) => {
   const script = [

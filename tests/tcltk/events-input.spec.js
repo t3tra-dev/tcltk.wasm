@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 test("Tk create events are delivered for child windows", async ({ page }) => {
   const script = [

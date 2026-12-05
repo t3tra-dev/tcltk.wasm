@@ -42,7 +42,6 @@ jobs:
       - name: Install JavaScript tools
         run: |
           npm ci
-          npm install --global typescript
 
       - name: Cache Emscripten build cache
         uses: actions/cache@v4
@@ -65,7 +64,7 @@ jobs:
           source .emsdk/emsdk_env.sh
           emcc --version
           ninja --version
-          tsc --version
+          node_modules/.bin/tsc --version
           ninja -f build.ninja browser
 
       - name: Prepare Pages artifact
@@ -75,7 +74,7 @@ jobs:
           cp browser/app/app.html _site/index.html
           cp browser/app/app.html _site/app.html
           cp build/browser/tcltk.html _site/tcltk.html
-          cp build/browser/tcltk.js _site/tcltk.js
+          cp build/browser/{index.js,interpreter.js,tcltk.mjs} _site/
           cp build/browser/tcltk.wasm _site/tcltk.wasm
           cp build/browser/tcltk.data _site/tcltk.data
           cp build/browser/LICENSE build/browser/THIRD_PARTY_NOTICES.md _site/

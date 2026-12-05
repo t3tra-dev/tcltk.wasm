@@ -313,11 +313,12 @@ list ok [winfo children .]</textarea>
       };
     })();
   </script>
-  <script>
-    (function configureTclTkApp() {
+  <script type="module">
+    import { createTclTk, TclError } from "./index.js";
+    (async function configureTclTkApp() {
       "use strict";
 
-      const encoder = new TextEncoder();
+      let tk;
       const statusElement = document.getElementById("tk-browser-status");
       const resultElement = document.getElementById("tk-browser-result");
       const outputElement = document.getElementById("tcl-shell-output");
@@ -795,70 +796,24 @@ list ok [winfo children .]</textarea>
         return params.getAll("eval");
       }
 
-      function writeCString(text) {
-        const module = globalThis.Module || {};
-        const malloc = module._malloc;
-        const heap = globalThis.HEAPU8 || module.HEAPU8;
-        const bytes = encoder.encode(text);
-        const pointer = typeof malloc === "function"
-          ? malloc(bytes.length + 1)
-          : 0;
-
-        if (!pointer || !heap) {
-          throw new Error("wasm memory is not ready");
-        }
-        heap.set(bytes, pointer);
-        heap[pointer + bytes.length] = 0;
-        return pointer;
-      }
-
       async function evalTcl(script, echo) {
-        const module = globalThis.Module || {};
-        const evalFn = module._TkBrowserEval;
-        const free = module._free;
-        let pointer = 0;
-        let code = 1;
-
-        if (!runtimeReady || typeof evalFn !== "function") {
-          appendOutput("! ", "Tcl runtime is not ready");
-          return code;
-        }
-        if (evaluationPending) {
-          appendOutput("! ", "Tcl evaluation is already in progress");
-          return code;
+        if (!runtimeReady || evaluationPending) {
+          appendOutput("! ", runtimeReady ? "Tcl evaluation is already in progress" : "Tcl runtime is not ready");
+          return 1;
         }
         evaluationPending = true;
-        setShellEnabled(runtimeReady);
-        if (echo) {
-          appendOutput("% ", script);
-        }
+        setShellEnabled(true);
+        if (echo) appendOutput("% ", script);
         try {
-          // Other native calls may own Asyncify's single completion waiter.
-          while (globalThis.Asyncify?.currData) {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-          }
-          pointer = writeCString(script);
-          const value = evalFn(pointer);
-          if (value && typeof value.then === "function") {
-            code = await value;
-          } else if (globalThis.Asyncify?.currData) {
-            code = await globalThis.Asyncify.whenDone();
-          } else {
-            code = value;
-          }
+          appendOutput("= ", await tk.eval(script));
+          return 0;
         } catch (error) {
           appendOutput("! ", error instanceof Error ? error.message : String(error));
-          return 1;
+          return error instanceof TclError ? error.code : 1;
         } finally {
-          if (pointer && typeof free === "function") {
-            free(pointer);
-          }
           evaluationPending = false;
-          setShellEnabled(runtimeReady);
+          setShellEnabled(true);
         }
-        appendOutput(code === 0 ? "= " : "! ",
-          module.tkBrowserEvalResult || (resultElement ? resultElement.textContent : ""));
-        return code;
       }
 
       async function runCommand() {
@@ -897,10 +852,7 @@ list ok [winfo children .]</textarea>
       }
       if (managerToggle instanceof HTMLInputElement) {
         managerToggle.addEventListener("change", () => {
-          const backend = globalThis.Module?.x11WasmBackend;
-          if (typeof backend?.setWindowManagerEnabled === "function") {
-            backend.setWindowManagerEnabled(managerToggle.checked);
-          }
+          tk.setWindowManagerEnabled(managerToggle.checked);
         });
       }
       if (clearButton && outputElement) {
@@ -923,50 +875,6 @@ list ok [winfo children .]</textarea>
         });
       }
 
-      const module = globalThis.Module || {};
-      const evalScripts = locationEvalScripts();
-      const existingPostRun = module.postRun;
-      const postRun = Array.isArray(existingPostRun)
-        ? [...existingPostRun]
-        : existingPostRun
-          ? [existingPostRun]
-          : [];
-
-      module.x11WasmRoot = "#tk-browser-root";
-      module.x11WasmWindowManager = true;
-      module.x11WasmServiceUserActivationEvents = function serviceUserActivationEvents() {
-        const service = module._TkBrowserServiceUserActivationEvents;
-        return typeof service === "function" ? service() : 0;
-      };
-      module.locateFile = function locateFile(path) {
-        const name = String(path).split("/").pop();
-        return new URL(name, document.baseURI).href;
-      };
-      module.arguments = locationArgs();
-      module.tkBrowserEvalScripts = evalScripts.length > 0
-        ? evalScripts
-        : [initialTkScript()];
-      module.setStatus = setStatus;
-      module.print = function print(text) {
-        appendOutput("> ", text);
-      };
-      module.printErr = function printErr(text) {
-        appendOutput("! ", text);
-      };
-      postRun.push(() => {
-        setShellEnabled(true);
-        if (managerToggle instanceof HTMLInputElement) {
-          managerToggle.disabled = typeof module.x11WasmBackend?.setWindowManagerEnabled !== "function";
-          managerToggle.checked = !managerToggle.disabled;
-        }
-        appendOutput("> ", "ready");
-        if (commandElement instanceof HTMLTextAreaElement) {
-          commandElement.focus();
-        }
-      });
-      module.postRun = postRun;
-      globalThis.Module = module;
-
       window.addEventListener("error", (event) => {
         setStatus("failed");
         appendOutput("! ", event.message || "browser error");
@@ -980,8 +888,27 @@ list ok [winfo children .]</textarea>
       globalThis.tclTkBrowserEval = function tclTkBrowserEval(script) {
         return evalTcl(String(script || ""), false);
       };
+      const scripts = locationEvalScripts();
+      tk = await createTclTk({
+        root: "#tk-browser-root", windowManager: true,
+        args: locationArgs(), scripts: scripts.length ? scripts : [initialTkScript()],
+        onStatus: setStatus,
+        onResult(value, code) {
+          resultElement.textContent = value;
+          resultElement.dataset.code = String(code);
+        },
+        stdout: text => appendOutput("> ", text),
+        stderr: text => appendOutput("! ", text),
+      });
+      globalThis.tk = tk;
+      setShellEnabled(true);
+      if (managerToggle instanceof HTMLInputElement) {
+        managerToggle.disabled = !tk.supportsWindowManager;
+        managerToggle.checked = tk.supportsWindowManager;
+      }
+      appendOutput("> ", "ready");
+      commandElement?.focus();
     })();
   </script>
-  <script async src="tcltk.js"></script>
 </body>
 </html>

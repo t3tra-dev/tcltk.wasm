@@ -1,7 +1,7 @@
 // @ts-check
 
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 const { evalTcl } = require("../support/tcltk");
 
 async function serveApp(page) {
@@ -25,7 +25,7 @@ async function openFakeApp(page, withBackend) {
       _malloc: () => 8,
       _free: () => {},
       postRun: () => { state.postRuns++; },
-      _TkBrowserEval: (pointer) => {
+      _TkBrowserEvalBytes: (pointer) => {
         const end = module.HEAPU8.indexOf(0, pointer);
         state.scripts.push(new TextDecoder().decode(module.HEAPU8.subarray(pointer, end)));
         module.tkBrowserEvalResult = "fake eval result";
@@ -39,9 +39,9 @@ async function openFakeApp(page, withBackend) {
     }
     target.Module = module;
   }, withBackend);
-  await page.route("**/tcltk.js", (route) => route.fulfill({
+  await page.route("**/tcltk.mjs?native", (route) => route.fulfill({
     contentType: "text/javascript",
-    body: "window.__wmFake.optIn = Module.x11WasmWindowManager; Module.postRun.forEach(callback => callback());",
+    body: "export default async m => { window.__wmFake.optIn = m.x11WasmWindowManager; m.postRun(); m.tkBrowserStarted(0); return m; };",
   }));
   await serveApp(page);
   const query = new URLSearchParams();
@@ -339,14 +339,14 @@ test("standalone native fixture resolves wrapper client and close source without
       enabled: module.x11WasmBackend.windowManagerEnabled,
       frames: module.x11WasmBackend.managerFrames.size };
   })).toEqual({ optIn: false, enabled: false, frames: 0 });
-  await page.route("**/x11.{html,js,wasm}", (route) => {
+  await page.route("**/standalone-x11/*", (route) => {
     const name = new URL(route.request().url()).pathname.split("/").pop();
-    if (!name || !["x11.html", "x11.js", "x11.wasm"].includes(name)) {
+    if (!name || !["x11.html", "index.js", "x11.mjs", "x11.wasm"].includes(name)) {
       throw new Error("unexpected standalone fixture asset");
     }
     return route.fulfill({ path: path.resolve(__dirname, "../../third-party/x11.wasm/build/browser", name) });
   });
-  await page.goto("/x11.html");
+  await page.goto("/standalone-x11/x11.html");
   await expect(page.locator("#x11-wasm-status")).toHaveText("running", { timeout: 15000 });
   const native = await page.evaluate(() => {
     const module = /** @type {any} */ (window).Module;

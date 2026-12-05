@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 const { evalTcl } = require("../support/tcltk");
 
 /**
@@ -10,28 +10,7 @@ const { evalTcl } = require("../support/tcltk");
  */
 async function preloadStartupFile(page, fileName, script) {
   await page.addInitScript(({ fileName, script }) => {
-    const global =
-      /** @type {Window & { Module?: { preRun?: Function[] | Function, FS_createDataFile?: Function } }} */ (
-        window
-      );
-    const module = global.Module || {};
-    const existingPreRun = module.preRun;
-    const preRun = Array.isArray(existingPreRun)
-      ? [...existingPreRun]
-      : existingPreRun
-        ? [existingPreRun]
-        : [];
-
-    preRun.push(() => {
-      const runtimeModule =
-        /** @type {{ FS_createDataFile?: Function }} */ (global.Module || {});
-      if (typeof runtimeModule.FS_createDataFile !== "function") {
-        throw new Error("missing Emscripten FS_createDataFile runtime method");
-      }
-      runtimeModule.FS_createDataFile("/", fileName, script, true, true, true);
-    });
-    module.preRun = preRun;
-    global.Module = module;
+    window.tkTestOptions = { files: { ["/" + fileName]: script } };
   }, { fileName, script });
 }
 
@@ -56,15 +35,15 @@ test("Tcl test helper waits for native evaluation completion", async ({ page }) 
   await page.evaluate(() => {
     const target = /** @type {any} */ (window);
     const module = target.Module;
-    const evalFn = module._TkBrowserEval;
+    const evalFn = module._TkBrowserEvalBytes;
     const free = module._free;
     const calls = [];
     const frees = [];
     let pointer = 0;
     target.__helperTest = { calls, frees };
-    module._TkBrowserEval = (value) => {
+    module._TkBrowserEvalBytes = (value, length) => {
       pointer = value;
-      const code = evalFn(value);
+      const code = evalFn(value, length);
       calls.push({ code, pending: !!target.Asyncify.currData });
       return code;
     };

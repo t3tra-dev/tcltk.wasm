@@ -6,7 +6,8 @@ Tcl/Tk version: 8.6.18
 
 ## npm distribution
 
-The [npm package](npm/README.md) contains the prebuilt browser distribution.
+The [JavaScript API](npm/README.md) embeds an interpreter with
+`createTclTk({ root })` and evaluates scripts with `await tk.eval(script)`.
 Publishing a stable GitHub Release (`vX.Y.Z`) builds its tagged sources and
 publishes the tarball to npm. The trusted publisher is the GitHub Actions
 workflow `publish.yml` in this repository, with direct publishing enabled
@@ -40,6 +41,7 @@ standalone X11 app. Build both in a checkout with initialized submodules.
 
 ```sh
 npm ci
+npm ci --prefix third-party/x11.wasm
 npx playwright install chromium
 ninja -f build.ninja browser
 ninja -C third-party/x11.wasm -f build.ninja browser

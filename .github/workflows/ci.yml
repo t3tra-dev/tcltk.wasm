@@ -25,11 +25,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install --global typescript@6.0.3
       - run: npx playwright install --with-deps chromium
       - name: Build Tcl/Tk and the X11 browser fixture
         run: |
           ninja -f build.ninja browser
+          npm ci --prefix third-party/x11.wasm
           ninja -C third-party/x11.wasm -f build.ninja browser
       - run: node --test tests/support/*.test.cjs
       - run: npm run test:browser

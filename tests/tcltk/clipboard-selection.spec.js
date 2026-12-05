@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 const { evalTcl } = require("../support/tcltk");
 
 test("mock clipboard denial preserves local selection and allows a later write", async ({ page }) => {

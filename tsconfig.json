@@ -10,6 +10,7 @@
     "skipLibCheck": true
   },
   "include": [
+    "api/**/*.js",
     "third-party/x11.wasm/js/**/*.js",
     "third-party/x11.wasm/js/**/*.d.ts",
     "tests/types/node.d.ts",

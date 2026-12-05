@@ -76,7 +76,7 @@ rule compile_commands
   description = generate build/compile_commands.json
 
 rule typecheck_js
-  command = mkdir -p build && tsc -p tsconfig.json && touch build/typecheck-js.stamp
+  command = mkdir -p build && node_modules/.bin/tsc -p tsconfig.json && touch build/typecheck-js.stamp
   description = typecheck browser JS
 
 rule compile_browser_app
@@ -85,7 +85,7 @@ rule compile_browser_app
 
 rule link_browser_app
   # Tk selection callbacks can exceed Emscripten's default 4 KiB unwind stack.
-  command = root=$$(pwd) && mkdir -p "$$root/$browser_dist" "$$root/$emcache" && EM_CACHE="$$root/$emcache" emcc "$$root/$browser_build/main.o" "$$root/$browser_manager_focus" "$$root/$x11_lib" "$$root/$tk_build/libtk8.6.a" "$$root/$tcl_build/libtcl8.6.a" --js-library "$$root/$x11wasm_js_library" --pre-js "$$root/$x11wasm_js_pre" --shell-file "$$root/browser/app/shell.html" --preload-file "$$root/$tcl_src/library@/lib/tcl8.6" --preload-file "$$root/$tk_src/library@/lib/tk8.6" -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=8192 -sEXIT_RUNTIME=0 -sERROR_ON_UNDEFINED_SYMBOLS=1 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -o "$$root/$browser_dist/tcltk.html"
+  command = root=$$(pwd) && mkdir -p "$$root/$browser_dist" "$$root/$emcache" && EM_CACHE="$$root/$emcache" emcc "$$root/$browser_build/main.o" "$$root/$browser_manager_focus" "$$root/$x11_lib" "$$root/$tk_build/libtk8.6.a" "$$root/$tcl_build/libtcl8.6.a" --js-library "$$root/$x11wasm_js_library" --pre-js "$$root/$x11wasm_js_pre" -sMODULARIZE -sEXPORTED_RUNTIME_METHODS=HEAPU8,Asyncify,FS --preload-file "$$root/$tcl_src/library@/lib/tcl8.6" --preload-file "$$root/$tk_src/library@/lib/tk8.6" -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=8192 -sEXIT_RUNTIME=0 -sERROR_ON_UNDEFINED_SYMBOLS=1 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -o "$$root/$browser_dist/tcltk.mjs"
   description = link browser app
 
 rule stage_browser_licenses
@@ -120,10 +120,10 @@ build $tk_overlay_generic_stamp: overlay_tk_generic build.ninja browser/tk/patch
 build $tk_build/Makefile: configure_tk $tcl_build/.built build.ninja $configure_tools/uname
 build $tk_build/.built: build_tk $tk_build/Makefile $tk_overlay_unix_stamp $tk_overlay_generic_stamp $x11_src/include/X11/Xlib.h $x11_src/include/X11/XlibWasm.h $x11_src/include/X11/Xutil.h $x11_src/include/X11/extensions/scrnsaver.h
 build build/compile_commands.json: compile_commands tools/gen_compile_commands.py build.ninja $x11_src/ninja/x11wasm.ninja $tcl_build/Makefile $tk_build/Makefile $tcl_overlay_unix_stamp $tcl_overlay_generic_stamp $tk_overlay_unix_stamp $tk_overlay_generic_stamp
-build build/typecheck-js.stamp: typecheck_js tsconfig.json $x11wasm_js_pre $x11wasm_js_library $x11wasm_js_types tests/types/node.d.ts tests/support/tcltk.js tests/tcltk/manager-integration.spec.js
+build build/typecheck-js.stamp: typecheck_js tsconfig.json api/index.js api/interpreter.js package-lock.json $x11wasm_js_pre $x11wasm_js_library $x11wasm_js_types tests/types/node.d.ts tests/support/tcltk.js tests/tcltk/manager-integration.spec.js
 build $browser_build/main.o: compile_browser_app browser/app/main.c build.ninja $tcl_overlay_generic_stamp $tk_overlay_unix_stamp $tk_overlay_generic_stamp
 build $browser_manager_focus: x11wasm_compile_c $x11_src/test/browser/manager-focus.c | $x11wasm_xlib_common_deps
-build $browser_dist/tcltk.html: link_browser_app $browser_build/main.o $browser_manager_focus $x11_lib $tk_build/.built $tcl_build/.built build/typecheck-js.stamp browser/app/shell.html $x11wasm_js_pre $x11wasm_js_library
+build $browser_dist/tcltk.mjs $browser_dist/tcltk.wasm $browser_dist/tcltk.data: link_browser_app $browser_build/main.o $browser_manager_focus $x11_lib $tk_build/.built $tcl_build/.built build/typecheck-js.stamp $x11wasm_js_pre $x11wasm_js_library
 
 build configure-tcl: phony $tcl_build/Makefile
 build tcl: phony $tcl_build/.built
@@ -133,7 +133,11 @@ build x11: phony $x11_lib $x11wasm_js_library $x11wasm_js_pre x11wasm_licenses
 build compile_commands: phony build/compile_commands.json
 build typecheck_js: phony build/typecheck-js.stamp
 build licenses: phony $browser_dist/LICENSE
-build browser: phony $browser_dist/tcltk.html licenses
+rule stage_api
+  command = mkdir -p $browser_dist && cp api/index.js api/interpreter.js browser/app/app.html $browser_dist/ && cp browser/app/shell.html $browser_dist/tcltk.html && node_modules/.bin/tsc --ignoreConfig --allowJs --checkJs --strict --skipLibCheck --declaration --emitDeclarationOnly --target es2022 --outDir $browser_dist api/index.js
+  description = stage the Tcl/Tk JavaScript API, declarations and browser samples
+build $browser_dist/index.js $browser_dist/interpreter.js $browser_dist/index.d.ts $browser_dist/interpreter.d.ts $browser_dist/app.html $browser_dist/tcltk.html: stage_api api/index.js api/interpreter.js browser/app/app.html browser/app/shell.html package-lock.json
+build browser: phony $browser_dist/tcltk.mjs $browser_dist/index.js licenses
 build all: phony tk
 
 default all

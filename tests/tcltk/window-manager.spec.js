@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 /** @param {import("@playwright/test").Page} page @param {number} id */
 async function nativeWindowGeometry(page, id) {
@@ -20,25 +20,7 @@ async function nativeWindowGeometry(page, id) {
 }
 
 /** @param {import("@playwright/test").Page} page @param {string} script */
-async function evalWindowManager(page, script) {
-  return page.evaluate(async (script) => {
-    const global = /** @type {any} */ (window);
-    const module = global.Module;
-    while (global.Asyncify?.currData) await new Promise((resolve) => setTimeout(resolve, 0));
-    const bytes = new TextEncoder().encode(script + "\0");
-    const pointer = module._malloc(bytes.length);
-    global.HEAPU8.set(bytes, pointer);
-    try {
-      const result = module._TkBrowserEval(pointer);
-      const code = result?.then ? await result : global.Asyncify?.currData
-        ? await global.Asyncify.whenDone() : result;
-      if (code !== 0) throw new Error(module.tkBrowserEvalResult);
-      return String(module.tkBrowserEvalResult);
-    } finally {
-      module._free(pointer);
-    }
-  }, script);
-}
+const { evalTcl: evalWindowManager } = require("../support/tcltk");
 
 test("Tk zoom synchronizes native wrapper client geometry and edge hits", async ({ page }) => {
   const script = "toplevel .nativezoom; wm geometry .nativezoom 240x150+31+37; update; winfo id .nativezoom";

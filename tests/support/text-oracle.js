@@ -33,30 +33,14 @@ async function openTextPage(page, script) {
 }
 
 async function evalText(page, script) {
-  const { code, result, serial } = await page.evaluate(async (source) => {
-    const module = window.Module;
+  const { result, serial } = await page.evaluate(async (source) => {
     const oracle = window.__textOracle;
     const serial = oracle.serial = (oracle.serial || 0) + 1;
     const quoted = source.replace(/[\\$"\[]/g, "\\$&");
     const wrapped = `set ::textOracleLastResult [uplevel #0 "${quoted}"]\n`
       + `set ::textOracleLastResult "${serial}\\n$::textOracleLastResult"`;
-    const bytes = new TextEncoder().encode(`${wrapped}\0`);
-    const pointer = module._malloc(bytes.length);
-    try {
-      window.HEAPU8.set(bytes, pointer);
-      let code = module._TkBrowserEval(pointer);
-      if (code && typeof code.then === "function") {
-        code = await code;
-      } else if (window.Asyncify?.currData) {
-        // A direct Emscripten export can unwind poll(0) with a numeric return.
-        code = await window.Asyncify.whenDone();
-      }
-      return { code, result: module.tkBrowserEvalResult, serial };
-    } finally {
-      module._free(pointer);
-    }
+    return { result: await window.tk.eval(wrapped), serial };
   }, script);
-  expect(code, result).toBe(0);
   expect(result.startsWith(`${serial}\n`), `fresh Tcl evaluation serial ${serial}: ${result}`).toBe(true);
   return result.slice(String(serial).length + 1);
 }

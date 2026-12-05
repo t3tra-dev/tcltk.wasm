@@ -1,7 +1,7 @@
 // @ts-check
 
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 async function openApp(page) {
   await page.route("**/app.html*", (route) => route.fulfill({
@@ -29,29 +29,40 @@ async function openFakeApp(page) {
       _free: () => state.frees.push({ pending: !!target.Asyncify?.currData }),
     };
   });
-  await page.route("**/tcltk.js", (route) => route.fulfill({
+  await page.route("**/tcltk.mjs?native", (route) => route.fulfill({
     contentType: "text/javascript",
-    body: "Module.postRun.forEach(callback => callback());",
+    body: "export default async options => { options.tkBrowserStarted(0); return options; };",
   }));
   await openApp(page);
 }
 
 for (const fail of [false, true]) {
   test(`app eval waits for poll(0) before reporting ${fail ? "error" : "success"}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const instantiate = WebAssembly.instantiateStreaming.bind(WebAssembly);
+      window.pollTimeouts = [];
+      WebAssembly.instantiateStreaming = (source, imports) => {
+        const poll = imports.env.__syscall_poll;
+        imports.env.__syscall_poll = (fds, count, timeout) => {
+          window.pollTimeouts.push(timeout);
+          return poll(fds, count, timeout);
+        };
+        return instantiate(source, imports);
+      };
+    });
     await openApp(page);
     const result = await page.evaluate(async (fail) => {
       const target = /** @type {any} */ (window);
+      target.pollTimeouts.length = 0;
       const module = target.Module;
-      const evalFn = module._TkBrowserEval;
+      const evalFn = module._TkBrowserEvalBytes;
       const free = module._free;
-      const poll = target.doPollAsync;
       const calls = [];
       const frees = [];
-      const timeouts = [];
       let scriptPointer = 0;
-      module._TkBrowserEval = (pointer) => {
+      module._TkBrowserEvalBytes = (pointer, length) => {
         scriptPointer = pointer;
-        const value = evalFn(pointer);
+        const value = evalFn(pointer, length);
         calls.push({ value, pending: !!target.Asyncify.currData });
         return value;
       };
@@ -60,10 +71,6 @@ for (const fail of [false, true]) {
           frees.push({ pending: !!target.Asyncify.currData });
         }
         free(pointer);
-      };
-      target.doPollAsync = (fds, count, timeout) => {
-        timeouts.push(timeout);
-        return poll(fds, count, timeout);
       };
       async function evaluate(script) {
         const code = await target.tclTkBrowserEval(script);
@@ -84,15 +91,14 @@ for (const fail of [false, true]) {
           ? "update; error {app async failure}"
           : "update; set ::appEvalValue {app async success}");
         const next = await evaluate("expr {6 * 7}");
-        return { first, next, calls, frees, timeouts };
+        return { first, next, calls, frees, timeouts: target.pollTimeouts };
       } finally {
-        module._TkBrowserEval = evalFn;
+        module._TkBrowserEvalBytes = evalFn;
         module._free = free;
-        target.doPollAsync = poll;
       }
     }, fail);
-    expect(result.calls[0]).toEqual({ value: 0, pending: true });
     expect(result.timeouts).toContain(0);
+    expect(result.calls[0]).toEqual({ value: 0, pending: true });
     expect(result).toMatchObject({
       frees: [{ pending: false }, { pending: false }],
       first: {
@@ -113,7 +119,7 @@ test("app eval waits for an idle native unwind without stealing its waiter", asy
   await openApp(page);
   const result = await page.evaluate(async () => {
     const target = /** @type {any} */ (window);
-    target.MainLoop.func();
+    target.Module._TkBrowserTestPumpEvents();
     const nativePending = !!target.Asyncify.currData;
     const nativeDone = target.Asyncify.whenDone();
     const handlers = target.Asyncify.asyncPromiseHandlers;
@@ -176,7 +182,7 @@ for (const asyncify of [false, true]) {
           },
         };
       }
-      target.Module._TkBrowserEval = () => {
+      target.Module._TkBrowserEvalBytes = () => {
         target.appEvalTest.calls++;
         target.Module.tkBrowserEvalResult = "sync complete";
         return 0;
@@ -237,7 +243,7 @@ for (const mode of [
           return completion();
         },
       };
-      module._TkBrowserEval = () => {
+      module._TkBrowserEvalBytes = () => {
         state.calls++;
         target.Asyncify.currData = 1;
         return promiseRuntime ? completion() : 0;
@@ -261,7 +267,7 @@ for (const mode of [
       const code = await first;
       const afterCompletion = snapshot();
       const output = document.getElementById("tcl-shell-output")?.textContent || "";
-      module._TkBrowserEval = () => {
+      module._TkBrowserEvalBytes = () => {
         state.calls++;
         module.tkBrowserEvalResult = "recovered";
         return 0;

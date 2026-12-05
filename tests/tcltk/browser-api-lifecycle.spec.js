@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 async function runScript(page, script) {
   await page.goto(`/tcltk.html?${new URLSearchParams({ eval: script })}`);
@@ -118,9 +118,9 @@ test("mock native pickers preserve cancel and unavailable contracts before retry
 test("mock asynchronous save hook restores focus after denial and reuse", async ({ page }) => {
   await page.addInitScript(() => {
     const target = /** @type {Window & { Module?: Record<string, unknown> }} */ (window);
-    const module = target.Module || {};
+    const dialogs = {};
     let calls = 0;
-    module.tkBrowserSaveFile = async () => {
+    dialogs.saveFile = async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
       const input = document.querySelector(".x11-wasm-input");
       if (input instanceof HTMLElement) {
@@ -132,7 +132,7 @@ test("mock asynchronous save hook restores focus after denial and reuse", async 
       }
       return calls === 2 ? null : { name: "retry.txt" };
     };
-    target.Module = module;
+    target.tkTestOptions = { dialogs };
   });
   await runScript(page, [
     "entry .target",

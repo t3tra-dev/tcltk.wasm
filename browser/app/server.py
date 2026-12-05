@@ -18,13 +18,14 @@ from urllib.parse import unquote, urlparse
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parent.parent
 BUILD_DIR = REPO_ROOT / "build" / "browser"
-BUILD_FILES = {"tcltk.js", "tcltk.wasm", "tcltk.data", "tcltk.html"}
-REQUIRED_BUILD_FILES = {"tcltk.js", "tcltk.wasm", "tcltk.data"}
+BUILD_FILES = {"index.js", "interpreter.js", "tcltk.mjs", "tcltk.wasm", "tcltk.data", "tcltk.html"}
+REQUIRED_BUILD_FILES = {"index.js", "interpreter.js", "tcltk.mjs", "tcltk.wasm", "tcltk.data"}
 
 
 class TclTkAppHandler(SimpleHTTPRequestHandler):
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
+        ".mjs": "text/javascript; charset=utf-8",
         ".data": "application/octet-stream",
         ".js": "text/javascript; charset=utf-8",
         ".wasm": "application/wasm",

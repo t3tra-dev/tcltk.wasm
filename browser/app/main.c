@@ -148,11 +148,9 @@ BrowserSetStatusBytes(
     int length)
 {
     EM_ASM({
-	const element = document.getElementById("tk-browser-status");
 	const text = ($1 >= 0) ? UTF8ToString($0, $1, true) : UTF8ToString($0);
-	if (element) {
-	    element.textContent = text;
-	}
+	if (text.startsWith("failed:")) Module.tkBrowserInitError = text;
+	Module.tkBrowserStatus?.(text);
     }, status, length);
 }
 
@@ -182,17 +180,12 @@ BrowserSetResultBytes(
     EM_ASM({
 	const code = $0;
 	const result = ($2 >= 0) ? UTF8ToString($1, $2, true) : UTF8ToString($1);
-	const module = globalThis.Module || {};
-	globalThis.Module = module;
+	const module = Module;
 	module.tkBrowserEvalCode = code;
 	module.tkBrowserEvalResult = result;
 	module.tkBrowserEvalDone = true;
 
-	const element = document.getElementById("tk-browser-result");
-	if (element) {
-	    element.textContent = result;
-	    element.dataset.code = String(code);
-	}
+	module.tkBrowserResult?.(result, code);
     }, code, result, length);
 }
 
@@ -225,10 +218,14 @@ BrowserEval(
 static int
 BrowserEvalAndReport(
     Tcl_Interp *interp,
-    const char *script,
+    Tcl_Obj *script,
     const char *label)
 {
-    int code = BrowserEval(interp, script, label);
+    int code = Tcl_EvalObjEx(interp, script, TCL_EVAL_GLOBAL);
+    if (code != TCL_OK) {
+	BrowserConsole("error", label);
+	BrowserConsole("error", Tcl_GetStringResult(interp));
+    }
 
     BrowserSetResultObj(code, Tcl_GetObjResult(interp));
     return code;
@@ -576,7 +573,7 @@ EM_ASYNC_JS(char *, BrowserChooseOpenFile, (
     const initialDir = UTF8ToString(initialDirPtr);
     const initialFile = UTF8ToString(initialFilePtr);
     const fileTypes = UTF8ToString(fileTypesPtr);
-    const module = globalThis.Module || {};
+    const module = Module;
 
     function allocateString(text) {
 	const value = String(text || "");
@@ -965,7 +962,7 @@ EM_ASYNC_JS(char *, BrowserChooseSaveFile, (
     const initialFile = UTF8ToString(initialFilePtr);
     const defaultExtension = UTF8ToString(defaultExtensionPtr);
     const fileTypes = UTF8ToString(fileTypesPtr);
-    const module = globalThis.Module || {};
+    const module = Module;
 
     function allocateString(text) {
 	const value = String(text || "");
@@ -1304,7 +1301,7 @@ EM_ASYNC_JS(char *, BrowserChooseDirectory, (
     int mustExist), {
     const title = UTF8ToString(titlePtr);
     const initialDir = UTF8ToString(initialDirPtr);
-    const module = globalThis.Module || {};
+    const module = Module;
 
     function allocateString(text) {
 	const value = String(text || "");
@@ -1510,7 +1507,7 @@ EM_ASYNC_JS(char *, BrowserChooseColor, (
     const char *initialColorPtr), {
     const title = UTF8ToString(titlePtr);
     const initialColor = UTF8ToString(initialColorPtr);
-    const module = globalThis.Module || {};
+    const module = Module;
 
     function allocateString(text) {
 	const value = String(text || "");
@@ -1595,7 +1592,7 @@ EM_ASYNC_JS(char *, BrowserFlushSaveFileToBrowser, (
     const char *namePtr), {
     const path = UTF8ToString(pathPtr);
     const name = UTF8ToString(namePtr);
-    const module = globalThis.Module || {};
+    const module = Module;
 
     function allocateString(text) {
 	const value = String(text || "");
@@ -1667,7 +1664,7 @@ BrowserShowMessageBox(
 	const icon = UTF8ToString($3);
 	const type = UTF8ToString($4);
 	const defaultButton = UTF8ToString($5);
-	const module = globalThis.Module || {};
+	const module = Module;
 	let result = "";
 
 	function allocateString(text) {
@@ -2199,8 +2196,8 @@ BrowserFlushSaveFileCmd(
 }
 
 EMSCRIPTEN_KEEPALIVE int
-TkBrowserEval(
-    const char *script)
+TkBrowserEvalBytes(
+    const char *script, int length)
 {
     int code;
 
@@ -2209,7 +2206,7 @@ TkBrowserEval(
 	BrowserSetStatus("eval error");
 	return TCL_ERROR;
     }
-    code = Tcl_EvalEx(browserInterp, (script != NULL) ? script : "", -1,
+    code = Tcl_EvalEx(browserInterp, (script != NULL) ? script : "", length,
 	    TCL_EVAL_GLOBAL);
     if (code != TCL_OK) {
 	BrowserConsole("error", "interactive eval failed");
@@ -2223,11 +2220,17 @@ TkBrowserEval(
     return code;
 }
 
+EMSCRIPTEN_KEEPALIVE int
+TkBrowserEval(const char *script)
+{
+    return TkBrowserEvalBytes(script, -1);
+}
+
 static int
 BrowserUrlEvalScriptCount(void)
 {
     return EM_ASM_INT({
-	const module = globalThis.Module || {};
+	const module = Module;
 	const scripts = module.tkBrowserEvalScripts;
 
 	return Array.isArray(scripts) ? scripts.length : 0;
@@ -2236,10 +2239,10 @@ BrowserUrlEvalScriptCount(void)
 
 static char *
 BrowserCopyUrlEvalScript(
-    int index)
+    int index, int *lengthPtr)
 {
     return (char *)EM_ASM_PTR({
-	const module = globalThis.Module || {};
+	const module = Module;
 	const scripts = module.tkBrowserEvalScripts;
 
 	if (!Array.isArray(scripts) || ($0 < 0) || ($0 >= scripts.length)
@@ -2254,8 +2257,9 @@ BrowserCopyUrlEvalScript(
 	    return 0;
 	}
 	stringToUTF8(script, ptr, length);
+	HEAP32[$1 >> 2] = length - 1;
 	return ptr;
-    }, index);
+    }, index, lengthPtr);
 }
 
 static int
@@ -2267,7 +2271,8 @@ BrowserAppendUrlEvalScripts(
     int i;
 
     for (i = 0; i < count; i++) {
-	char *script = BrowserCopyUrlEvalScript(i);
+	int length;
+	char *script = BrowserCopyUrlEvalScript(i, &length);
 
 	if (script == NULL) {
 	    Tcl_SetObjResult(interp, Tcl_NewStringObj(
@@ -2275,7 +2280,7 @@ BrowserAppendUrlEvalScripts(
 	    return TCL_ERROR;
 	}
 	Tcl_ListObjAppendElement(interp, scriptList,
-		Tcl_NewStringObj(script, -1));
+		Tcl_NewStringObj(script, length));
 	free(script);
     }
     return TCL_OK;
@@ -2424,7 +2429,7 @@ BrowserRunArgumentScripts(
     }
     for (i = 0; i < scriptObjc; i++) {
 	*ranScriptPtr = 1;
-	code = BrowserEvalAndReport(interp, Tcl_GetString(scriptObjv[i]),
+	code = BrowserEvalAndReport(interp, scriptObjv[i],
 		"argument script failed");
 	if (code != TCL_OK) {
 	    goto done;
@@ -2465,6 +2470,12 @@ BrowserEventLoop(
     (void)interp;
 }
 
+EMSCRIPTEN_KEEPALIVE void
+TkBrowserTestPumpEvents(void)
+{
+    BrowserEventLoop(browserInterp);
+}
+
 EMSCRIPTEN_KEEPALIVE int
 TkBrowserServiceUserActivationEvents(void)
 {
@@ -2476,6 +2487,12 @@ TkBrowserServiceUserActivationEvents(void)
     events += TkBrowserServiceXEvents();
     events += BrowserDrainWindowEvents();
     return events;
+}
+
+static void
+BrowserStartupComplete(int code)
+{
+    EM_ASM({ Module.tkBrowserStarted($0); }, code);
 }
 
 int
@@ -2492,6 +2509,7 @@ main(
     if (interp == NULL) {
 	BrowserConsole("error", "failed to create Tcl interpreter");
 	BrowserSetStatus("failed: Tcl_CreateInterp");
+	BrowserStartupComplete(TCL_ERROR);
 	return 1;
     }
     browserInterp = interp;
@@ -2523,6 +2541,7 @@ main(
 	BrowserConsole("error", "Tcl_Init failed");
 	BrowserConsole("error", Tcl_GetStringResult(interp));
 	BrowserSetStatus("failed: Tcl_Init");
+	BrowserStartupComplete(TCL_ERROR);
 	return 1;
     }
     BrowserConsole("log", "Tcl initialized");
@@ -2531,6 +2550,7 @@ main(
 	BrowserConsole("error", "Tk_Init failed");
 	BrowserConsole("error", Tcl_GetStringResult(interp));
 	BrowserSetStatus("failed: Tk_Init");
+	BrowserStartupComplete(TCL_ERROR);
 	return 1;
     }
     Tcl_StaticPackage(interp, "Tk", Tk_Init, Tk_SafeInit);
@@ -2540,32 +2560,37 @@ main(
 	    "browser shortcut bindings failed") != TCL_OK) {
 	BrowserSetResultObj(TCL_ERROR, Tcl_GetObjResult(interp));
 	BrowserSetStatus("failed: shortcut bindings");
+	BrowserStartupComplete(TCL_ERROR);
 	return 1;
     }
     if (BrowserEval(interp, nativeDialogScript,
 	    "browser native dialog bindings failed") != TCL_OK) {
 	BrowserSetResultObj(TCL_ERROR, Tcl_GetObjResult(interp));
 	BrowserSetStatus("failed: native dialog bindings");
+	BrowserStartupComplete(TCL_ERROR);
 	return 1;
     }
 
+    EM_ASM({
+        if (!Module.x11WasmServiceUserActivationEvents) {
+            Module.x11WasmServiceUserActivationEvents = () => Module._TkBrowserServiceUserActivationEvents();
+        }
+    });
     code = BrowserRunArgumentScripts(interp, &ranArgumentScript);
     if (code != TCL_OK) {
 	BrowserSetStatus("eval error");
-	emscripten_set_main_loop_arg(BrowserEventLoop, interp, 0, 1);
-	return 0;
+	BrowserStartupComplete(code);
+	browserInterp = NULL;
+	Tcl_DeleteInterp(interp);
+	return 1;
     }
     if (!ranArgumentScript) {
-	if (BrowserEval(interp, demoScript, "demo script failed") != TCL_OK) {
-	    BrowserSetResultObj(TCL_ERROR, Tcl_GetObjResult(interp));
-	    BrowserSetStatus("failed: demo script");
-	    return 1;
-	}
 	BrowserSetStatus("running");
     } else {
 	BrowserSetStatus("eval ok");
     }
 
+    BrowserStartupComplete(TCL_OK);
     emscripten_set_main_loop_arg(BrowserEventLoop, interp, 0, 1);
     return 0;
 }

@@ -1,32 +1,8 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
-async function evalTcl(page, source) {
-  const result = await page.evaluate(async (source) => {
-    const target = /** @type {any} */ (window);
-    while (target.Asyncify?.currData) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    const module = target.Module;
-    const bytes = new TextEncoder().encode(`${source}\0`);
-    const pointer = module._malloc(bytes.length);
-    try {
-      target.HEAPU8.set(bytes, pointer);
-      let code = module._TkBrowserEval(pointer);
-      if (code && typeof code.then === "function") {
-        code = await code;
-      } else if (target.Asyncify?.currData) {
-        code = await target.Asyncify.whenDone();
-      }
-      return { code, value: module.tkBrowserEvalResult };
-    } finally {
-      module._free(pointer);
-    }
-  }, source);
-  expect(result.code, result.value).toBe(0);
-  return result.value;
-}
+const { evalTcl } = require("../support/tcltk");
 
 async function idsFor(page, path = ".") {
   const value = await evalTcl(page, `join [list [winfo id ${path}] [wm frame ${path}]] |`);

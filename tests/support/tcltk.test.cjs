@@ -1,20 +1,14 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { evalTcl } = require("./tcltk");
+const { interpreter } = require("../../api/interpreter.js");
 
 function pageWith(module, target = {}) {
-  const browserWindow = { ...target, Module: module };
-  return {
-    async evaluate(fn, arg) {
-      const previous = global.window;
-      global.window = browserWindow;
-      try {
-        return await fn(arg);
-      } finally {
-        global.window = previous;
-      }
-    },
-  };
+  module.Asyncify = target.Asyncify;
+  return interpreter(module);
+}
+
+function evalTcl(tk, source) {
+  return tk.eval(source);
 }
 
 function deferred() {
@@ -37,7 +31,7 @@ function runtime() {
     tkBrowserEvalResult: "stale result",
     _malloc() { state.allocations++; return 8; },
     _free(pointer) { state.frees.push({ pointer, pending: !!asyncify.currData }); },
-    _TkBrowserEval() { state.calls++; return 0; },
+    _TkBrowserEvalBytes() { state.calls++; return 0; },
   };
   return { module, asyncify, state, page: pageWith(module, { Asyncify: asyncify }) };
 }
@@ -50,7 +44,7 @@ test("Tcl helper reads the current heap after allocation and preserves result by
       this.HEAPU8 = new Uint8Array(size + 8);
       return 8;
     },
-    async _TkBrowserEval(pointer) {
+    async _TkBrowserEvalBytes(pointer) {
       const source = new TextDecoder().decode(this.HEAPU8.subarray(pointer, -1));
       assert.equal(source, "set value {\u3042}");
       assert.equal(this.HEAPU8.at(-1), 0);
@@ -69,7 +63,7 @@ test("Tcl helper releases its allocation on native and evaluation failures", asy
     const module = {
       HEAPU8: new Uint8Array(64),
       _malloc: () => 8,
-      _TkBrowserEval() {
+      _TkBrowserEvalBytes() {
         if (throws) throw new Error("native failure");
         this.tkBrowserEvalResult = "Tcl failure";
         return 1;
@@ -84,7 +78,7 @@ test("Tcl helper releases its allocation on native and evaluation failures", asy
 
 test("Tcl helper supports synchronous exports with idle Asyncify", async () => {
   const { page, module, state } = runtime();
-  module._TkBrowserEval = () => {
+  module._TkBrowserEvalBytes = () => {
     state.calls++;
     module.tkBrowserEvalResult = "sync result";
     return 0;
@@ -104,7 +98,7 @@ for (const mode of ["numeric", "Promise"]) {
       if (mode === "numeric") {
         asyncify.whenDone = () => { state.waiters++; return completion.promise; };
       }
-      module._TkBrowserEval = () => {
+      module._TkBrowserEvalBytes = () => {
         state.calls++;
         asyncify.currData = 1;
         return mode === "Promise" ? completion.promise : 0;
@@ -130,7 +124,7 @@ for (const mode of ["numeric", "Promise"]) {
         assert.match(String(result.error), outcome === "Tcl error" ? /final Tcl failure/ : /native rejection/);
       }
       assert.deepEqual(state.frees, [{ pointer: 8, pending: false }]);
-      module._TkBrowserEval = () => { module.tkBrowserEvalResult = "recovered"; return 0; };
+      module._TkBrowserEvalBytes = () => { module.tkBrowserEvalResult = "recovered"; return 0; };
       assert.equal(await evalTcl(page, "next"), "recovered");
       assert.equal(state.allocations, 2);
       assert.equal(state.frees.length, 2);
@@ -146,7 +140,7 @@ test("Tcl helper preserves an existing native completion waiter before allocatin
   asyncify.asyncPromiseHandlers = handlers;
   asyncify.whenDone = () => { state.waiters++; return native.promise; };
   const nativeDone = asyncify.whenDone();
-  module._TkBrowserEval = () => {
+  module._TkBrowserEvalBytes = () => {
     state.calls++;
     module.tkBrowserEvalResult = "after native idle";
     return 0;
@@ -171,7 +165,7 @@ for (const nativePending of [false, true]) {
     const completion = deferred();
     asyncify.currData = nativePending ? 1 : 0;
     asyncify.whenDone = () => { state.waiters++; return completion.promise; };
-    module._TkBrowserEval = () => {
+    module._TkBrowserEvalBytes = () => {
       state.calls++;
       if (nativePending) {
         module.tkBrowserEvalResult = "first result";
@@ -206,6 +200,6 @@ test("Tcl helper releases busy ownership after allocation and heap failures", as
   await assert.rejects(evalTcl(page, "heap failure"), /missing Tcl wasm heap/);
   assert.deepEqual(state.frees, [{ pointer: 8, pending: false }]);
   module.HEAPU8 = new Uint8Array(128);
-  module._TkBrowserEval = () => { module.tkBrowserEvalResult = "recovered"; return 0; };
+  module._TkBrowserEvalBytes = () => { module.tkBrowserEvalResult = "recovered"; return 0; };
   assert.equal(await evalTcl(page, "next"), "recovered");
 });

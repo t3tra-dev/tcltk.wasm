@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 test("Tk browser backend retains generic monospace advances", async ({ page }) => {
   await page.goto("/tcltk.html");

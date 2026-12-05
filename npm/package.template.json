@@ -5,5 +5,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/t3tra-dev/tcltk.wasm.git"
-  }
+  },
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts"
 }

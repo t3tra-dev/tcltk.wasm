@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 for (const action of ["destroy .holder", "wm withdraw .holder"]) {
   test(`composition target is retired by ${action}`, async ({ page }) => {

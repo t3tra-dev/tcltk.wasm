@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 test("Tk bell notifies the browser backend", async ({ page }) => {
   await page.addInitScript(() => {

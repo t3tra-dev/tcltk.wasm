@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 const { evalTcl, openTkApp } = require("../support/tcltk");
 const { resizeFullscreenViewport } = require("../../third-party/x11.wasm/tests/support/fullscreen");
 

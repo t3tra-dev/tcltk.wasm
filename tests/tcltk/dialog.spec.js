@@ -1,6 +1,6 @@
 // @ts-check
 
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("../support/native-fixture.cjs");
 
 test("actual Chrome message boxes retain activation and focus across cancel and reuse", async ({ page }) => {
   const dialogs = [];
@@ -183,14 +183,14 @@ test("Tk messageBox uses the synchronous browser native hook", async ({
       /** @type {Window & { Module?: Record<string, unknown>, __messageBoxes?: unknown[] }} */ (
         window
       );
-    const module = target.Module || {};
+    const dialogs = {};
 
     target.__messageBoxes = [];
-    module.tkBrowserMessageBox = (options) => {
+    dialogs.messageBox = (options) => {
       target.__messageBoxes?.push(options);
       return options && options.type === "yesno" ? "no" : "ok";
     };
-    target.Module = module;
+    target.tkTestOptions = { dialogs };
   });
 
   const script = [
@@ -526,18 +526,18 @@ test("Tk native file dialogs bridge through browser hooks", async ({ page }) => 
       /** @type {Window & { Module?: Record<string, unknown>, __dialogs?: unknown[] }} */ (
         window
       );
-    const module = target.Module || {};
+    const dialogs = {};
 
     target.__dialogs = [];
-    module.tkBrowserOpenFile = async (options) => {
+    dialogs.openFile = async (options) => {
       target.__dialogs?.push({ kind: "open", options });
       return [{ name: "sample one.txt", text: "hello from open" }];
     };
-    module.tkBrowserSaveFile = async (options) => {
+    dialogs.saveFile = async (options) => {
       target.__dialogs?.push({ kind: "save", options });
       return { name: "report.txt" };
     };
-    module.tkBrowserFlushSaveFile = async (payload) => {
+    dialogs.flushSaveFile = async (payload) => {
       target.__dialogs?.push({
         kind: "flush",
         name: payload.name,
@@ -545,15 +545,15 @@ test("Tk native file dialogs bridge through browser hooks", async ({ page }) => 
         text: payload.text,
       });
     };
-    module.tkBrowserChooseDirectory = async (options) => {
+    dialogs.chooseDirectory = async (options) => {
       target.__dialogs?.push({ kind: "directory", options });
       return { name: "Project Folder" };
     };
-    module.tkBrowserChooseColor = async (options) => {
+    dialogs.chooseColor = async (options) => {
       target.__dialogs?.push({ kind: "color", options });
       return "#336699";
     };
-    target.Module = module;
+    target.tkTestOptions = { dialogs };
   });
 
   const script = [
@@ -1258,13 +1258,13 @@ test("Tk native file dialogs return empty strings on browser cancel", async ({
   await page.addInitScript(() => {
     const target =
       /** @type {Window & { Module?: Record<string, unknown> }} */ (window);
-    const module = target.Module || {};
+    const dialogs = {};
 
-    module.tkBrowserOpenFile = async () => null;
-    module.tkBrowserSaveFile = async () => "";
-    module.tkBrowserChooseDirectory = async () => undefined;
-    module.tkBrowserChooseColor = async () => null;
-    target.Module = module;
+    dialogs.openFile = async () => null;
+    dialogs.saveFile = async () => "";
+    dialogs.chooseDirectory = async () => undefined;
+    dialogs.chooseColor = async () => null;
+    target.tkTestOptions = { dialogs };
   });
 
   const script = [
